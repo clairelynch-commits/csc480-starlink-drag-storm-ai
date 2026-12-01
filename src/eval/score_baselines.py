@@ -53,8 +53,7 @@ def _score_subset(name: str, model: str, df: pd.DataFrame, pred: np.ndarray) -> 
         "model": model,
         "subset": name,
         "n_samples": int(df["file_id"].nunique()),
-        "n_points": int(np.isfinite(truth) & np.isfinite(msis) & np.isfinite(pred)).sum()
-        if False else int((np.isfinite(truth) & np.isfinite(msis) & np.isfinite(pred)).sum()),
+        "n_points": int((np.isfinite(truth) & np.isfinite(msis) & np.isfinite(pred)).sum()),
         "propagation_score": ps,
         "rmse_pred": rmse(truth, pred),
         "rmse_msis": rmse(truth, msis),
