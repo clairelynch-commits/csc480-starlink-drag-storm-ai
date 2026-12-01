@@ -8,14 +8,16 @@ Acronyms: OMNI2 (NASA hourly solar-wind and geomagnetic data), Kp (planetary geo
 
 | Set | Satellites | Samples | Years | Role |
 |---|---|---|---|---|
-| phase_1 training | CHAMP 2,285 · GRACE-1 117 · GRACE-2 2,964 · GRACE-FO1 1,306 · Swarm-A 1,447 | 8,119 | 2000–2020 | Track A train |
+| phase_1 training | CHAMP 2,285 · GRACE-1 117 · GRACE-2 2,964 · GRACE-FO1 1,306 · Swarm-A 1,447 | 8,119 | 2000–2020 | Track A train (1,003 gap-flagged dropped from training) |
+| 2000–2010 CHAMP | CHAMP 1,143 | 1,143 | 2000–2010 | 10 scored (2003) are Track A test; rest unused |
+| 2002–2010 GRACE-2 (scored only) | GRACE-2 10 | 10 | 2003 | 10 scored (2003) are Track A test; rest of the set not downloaded |
 | 2014–2020 Swarm-B / Swarm-C | Swarm-B 848 · Swarm-C 849 | 1,697 | 2014–2020 | 1,327 scored (Phase 1.2) |
 | 2018–2020 GRACE-FO1, 2020 Swarm-A | 652 · 118 | 770 | 2018–2020 | unscored (Phase 1.1 list) |
 | 2021–2024 GRACE-FO1 / Swarm-A/B/C | 1,015 · 467 · 487 · 474 | 2,443 | 2021–2024 | 463 scored (2024); 2021–2023 unscored but labeled |
 
-- **13,052 density files → 13,029 usable samples.** 23 extra files in 2021–2024 GRACE-FO1 reuse another sample's File ID; their start date doesn't match the initial state, so they have no inputs of their own (`orphan_density`). These are the "23 files missing inputs".
-- **Scored IDs on disk: 1,790 of 1,810.** All 1,327 Phase 1.2 IDs are present; of the 483 final-eval IDs, the **20 from 2003 have no data on disk** (they are in the 2000–2010 CHAMP zip we didn't download).
-- Each sample: initial state at t0, 1,440–1,441 hourly OMNI2 rows (60 days, last row ≤ 1.0 h before t0, none after t0), and 432 (7,431 files) or 433 (5,481 files) density rows at 10-min cadence.
+- **14,205 density files → 14,182 usable samples.** 23 extra files in 2021–2024 GRACE-FO1 reuse another sample's File ID; their start date doesn't match the initial state, so they have no inputs of their own (`orphan_density`). These are the "23 files missing inputs".
+- **Scored IDs on disk: 1,810 of 1,810.** All 1,327 Phase 1.2 IDs and all 483 final-eval IDs are present, including the **20 from 2003** (10 CHAMP + 10 GRACE-2).
+- Each sample: initial state at t0, 1,440–1,441 hourly OMNI2 rows (60 days, last row ≤ 1.0 h before t0, none after t0), and 432 or 433 density rows at 10-min cadence. The 433-row files include t0 itself; `load_density` trims to the official 432 rows after t0 (`TARGET_ROWS = 432`).
 - Altitudes span **266–545 km** (CHAMP lowest, Swarm-B highest at a 513 km median). **Starlink's 550 km shell is above every STORM-AI satellite.**
 - Hourly OMNI2 timeline (de-duplicated across all lookbacks): **215,444 hours, 2000-06-03 → 2024-12-31**, with 0 hours where overlapping files disagree on Kp or Dst.
 
@@ -24,9 +26,10 @@ Acronyms: OMNI2 (NASA hourly solar-wind and geomagnetic data), Kp (planetary geo
 - **OMNI2 fills detected per column, not assumed:** 47 columns have a fill, with 13 distinct values (9.999, 9.9999, 99, 99.9, 99.99, 999, 999.9, 999.99, 9999, 99999, 99999.99, 999999.99, 9999999), so a single "999.9" rule would miss most of them. Kp, ap, Dst, sunspot number and Lyman-α had no fills. Kp is stored ×10 (`Kp_index` 37 = Kp 3.7); `clean_omni2` adds a `Kp` column.
 - **AE (auroral electrojet) is 100% missing 2020–2023 and 98.6% in 2024.** AE (and AL/AU) can't be a feature for Track B or the 2024 test.
 - IMF (interplanetary magnetic field) Bz is 8.7% missing in 2022 and 5.6% in 2023; solar-wind speed ≤ 2.4% missing per year.
-- **Density:** 79,974 values are ~9.99e32 placeholders (in 2,241 samples), 10,053 are NaN, **0 are inf**, 0 are ≤ 0. All become NaN.
-- **Initial states:** 27 samples have 9.99e32 placeholders in lat/lon/alt (fixed to NaN; `alt_from_sma_km` is a fallback). 650 states in 2018–2020 GRACE-FO1 give altitude in metres (auto-converted).
-- **Gap flags (thresholds are parameters, Claire's call):** 944 samples have a key driver > 25% missing over 60 days or > 10% missing in the last 7 days; 660 have > 10% of targets missing or a ≥ 6 h hole; 117 have < 432 rows. **1,552 of 13,029 (11.9%) are flagged in total.** By set: training 1,003, 2021–24 GRACE-FO 159, 2021–24 Swarm-A/B/C 88/80/89.
+- **Density:** 91,234 values are ~9.99e32 placeholders (in 2,429 samples), 11,771 are NaN, **0 are inf**, 0 are ≤ 0. All become NaN.
+- **Initial states:** 39 samples have 9.99e32 placeholders in lat/lon/alt (fixed to NaN; `alt_from_sma_km` is a fallback). 1,791 states give altitude in metres (650 in 2018–2020 GRACE-FO1 and 1,141 of the newly added 2000–2010 CHAMP / 2003 GRACE-2 samples; auto-converted).
+- **Gap flags (thresholds kept at 25% / 60 d, 10% / 7 d, and 10% of targets / 6 h runs):** 1,109 samples have a key driver above those missingness cuts; 760 have > 10% of targets missing or a ≥ 6 h hole; 131 have < 432 rows after trim. **1,798 of 14,182 (12.7%) are flagged in total.** By set: phase_1 training 1,003, 2000–2010 CHAMP 240, 2021–24 GRACE-FO 159, 2021–24 Swarm-A/B/C 88/80/89, scored 2003 GRACE-2 6. Of the 20 scored 2003 samples, 11 are flagged but stay in the test set.
+- **Drop from training only (`DROP_GAP_FROM_TRAIN = True`):** flagged samples are given role `dropped_gap` in Track A/B train and are kept in eval/test so official scores stay comparable. Track A train is 8,119 → 7,116 (1,003 dropped); Track B train is 3,723 → 3,349 (374 dropped). Pass `drop_gap_train=False` to `build_index` to include them.
 - 16 density files start > 10 min after t0 (one starts ~60 h late).
 
 ## 3. Storms: are there enough?
@@ -35,19 +38,21 @@ Storm labels use OMNI2 inside each 72 h target window (labels only, never inputs
 
 | | n | Kp ≥ 5 | Kp ≥ 7 | Dst ≤ −100 | Dst ≤ −200 |
 |---|---|---|---|---|---|
-| Track A train | 8,119 | 1,497 | 204 | 245 | 39 |
-| Track A test | 1,790 | 352 | 58 | 83 | 15 |
-| Track B train | 3,723 | 448 | 28 | 34 | 5 |
+| Track A train | 7,116 | 1,239 | 141 | 165 | 19 |
+| Track A test | 1,810 | 366 | 64 | 87 | 18 |
+| Track B train | 3,349 | 391 | 21 | 28 | 4 |
 | Track B test | 1,070 | 196 | 49 | 61 | 12 |
 
-- Only 2.55% of hours have Kp ≥ 5. The timeline has **95 Dst ≤ −100 episodes in total, but only 17 from 2019 on, all from Nov 2021 or later** (2019–2020 was solar minimum). **Track B trains on 6 intense-storm episodes (2021–2023) and tests on 11 (2024).** Samples overlap in time, so the 34 Track B "Dst ≤ −100" training samples are really those ~6 events seen repeatedly.
+- Counts use the default split (`DROP_GAP_FROM_TRAIN = True`). The 1,003 / 374 dropped training samples are not in the train rows above.
+- Only 2.55% of hours have Kp ≥ 5. The timeline has **95 Dst ≤ −100 episodes in total, but only 17 from 2019 on, all from Nov 2021 or later** (2019–2020 was solar minimum). **Track B trains on 6 intense-storm episodes (2021–2023) and tests on 11 (2024).** Samples overlap in time, so the 28 Track B "Dst ≤ −100" training samples are really those ~6 events seen repeatedly.
 - **Feb 2022 was a minor storm:** max Kp 5.3, min Dst −66 nT. Density peaked at 1.9–2.1× the period median. **Gannon:** Kp 9.0, Dst −412 nT, density 3.8–4.8× the median.
-- Track A is fine for overall skill; storm-time skill on the test set rests on 15 Dst ≤ −200 samples, so bootstrap confidence intervals will be wide.
+- **The 20 scored 2003 samples (now in Track A test) include the Halloween 2003 storm:** 14 have Kp ≥ 5, 6 have Kp ≥ 7, 4 have Dst ≤ −100, and 3 have Dst ≤ −200.
+- Track A is fine for overall skill; storm-time skill on the test set rests on 18 Dst ≤ −200 samples, so bootstrap confidence intervals will be wide.
 
 ## 4. Leakage checks
 
 - **Swarm-A/C:** 478 Swarm-C samples share t0 with a Swarm-A training sample (476 of them are scored). Their log-densities correlate at **r = 0.997, median ratio 1.00, altitude difference 0.0 km**, so Swarm-A is a near-copy of the Swarm-C target. Swarm-B pairs: r = 0.981, ratio 0.32, 59 km higher.
-- **Track A:** 1,327 of 1,790 test samples (all of Phase 1.2) overlap a training window in time. That's how the benchmark is designed, but it means Track A's Swarm-C score is **not** a clean held-out-satellite test.
+- **Track A:** 1,347 of 1,810 test samples overlap a training window in time on the official split (`drop_gap_train=False`): all 1,327 Phase 1.2 samples and all 20 scored 2003 samples. None of the 463 scored 2024 samples overlap. That's how the benchmark is designed, but it means Track A's Swarm-C score is **not** a clean held-out-satellite test. After dropping gap-flagged training samples, the overlap is 1,316 of 1,810.
 - **Track B:** 480 of 716 Swarm-C test samples have a same-day Swarm-A training sample. Holding out Swarm-C only works if concurrent Swarm-A samples are also dropped (or the test is reported both ways).
 - **Adjacent windows:** 97.7% of training samples' 72 h targets overlap the next sample of the same satellite (median spacing 16–48 h; GRACE-1 is sparser). Eval Swarm sets are every 72 h with 0% overlap; GRACE-FO eval sets overlap 98.3%. Random splits would leak, so use blocked time splits with buffers.
 - No OMNI2 row is at or after t0, so the inputs themselves are leak-free.
@@ -76,7 +81,7 @@ Storm labels use OMNI2 inside each 72 h target window (labels only, never inputs
 | Objective | Supported? | Limits |
 |---|---|---|
 | MSIS prior + log-residual target | Yes | Propagation is only reliable for Swarm and 2021–24 GRACE-FO; older missions need the devkit's Orekit propagator or the file's lat/alt. Swarm bias ~0.4–0.5×. |
-| Driver-only Ridge / LightGBM / GRU (Track A) | Yes: 8,119 train samples with 245 Dst ≤ −100 | AE unusable after 2019. Phase 1.2 test is concurrent with Swarm-A training. |
+| Driver-only Ridge / LightGBM / GRU (Track A) | Yes: 7,116 train samples with 165 Dst ≤ −100 (8,119 / 245 before the gap-train drop) | AE unusable after 2019. Phase 1.2 test is concurrent with Swarm-A training. |
 | SDI + fusion (Track B) | At risk | Gannon is visible in 7-day decay (9.8 vs ~0 m/day), but Feb 2022 isn't, and quiet-time decay of ~0 suggests constant station-keeping. Only 34 Dst ≤ −100 training samples (~6 events, 2021–2023). Starlink (~550 km) sits 5–284 km above the STORM-AI satellites. |
 | Held-out satellite (Swarm-C) | Only with Swarm-A removal | Swarm-A ≈ Swarm-C (r = 0.997). |
 | Held-out storms | Gannon: strong. Feb 2022: weak | Feb 2022 Dst only −66 nT, and it sits in Track B *train*. |
@@ -89,15 +94,15 @@ Storm labels use OMNI2 inside each 72 h target window (labels only, never inputs
 2. Swarm-A/C leakage inflating held-out-satellite results.
 3. MSIS prior quality: inconsistent states for older missions, and the large Swarm bias.
 4. **SDI may mostly measure station-keeping, not drag:** quiet-week decay is ~0 m/day, and Feb 2022 shows the orbits rising. Starlink also flies above all the STORM-AI satellites (5–284 km).
-5. The 2003 scored samples are missing, so a full official score needs the CHAMP 2000–2010 zip (0.87 GB).
+5. The 2003 scored samples are now on disk (10 CHAMP + 10 GRACE-2), so a full official score is possible. 11 of the 20 are gap-flagged but kept in the test set.
 
 ## 9. Open questions
 
-**For Claire**
-1. Gap thresholds: keep 25% / 60 d, 10% / 7 d and 10% of targets / 6 h runs, or tighten them? (1,552 samples flagged now.)
-2. Target length: use the first 432 rows and drop t0 itself in the 433-row files?
+**For Claire** (1, 2 and 4 decided)
+1. Gap thresholds: kept 25% / 60 d, 10% / 7 d and 10% of targets / 6 h runs. Flagged samples are dropped from training only (1,798 flagged now, including newly added CHAMP / GRACE-2).
+2. Target length: decided — trim to the 432 rows after t0 (`TARGET_ROWS = 432`).
 3. MSIS prior: propagate with the devkit's Orekit (slower, matches the benchmark), or use the file's lat/alt for older missions plus two-body for Swarm?
-4. Download the 2000–2010 CHAMP zip (0.87 GB) for the 20 scored 2003 samples?
+4. Done — 2000–2010 CHAMP is on disk, plus the 10 scored 2003 GRACE-2 IDs. Scored IDs are 1,810 of 1,810.
 5. Track B Swarm-C holdout: drop same-day Swarm-A training samples (loses about 480 days of Swarm-A), or report both versions?
 
 **For Pacheco**
@@ -110,7 +115,7 @@ Storm labels use OMNI2 inside each 72 h target window (labels only, never inputs
 
 ## 10. Next steps
 
-1. Decide the questions above (gap thresholds, holdout rule).
+1. Remaining open questions: MSIS propagator (Claire #3) and the Swarm-C holdout (Claire #5), plus the Pacheco list.
 2. Step 4: cache MSIS priors for all samples (choose the propagator first) and build `y = log ρ_obs − log ρ_MSIS`.
 3. Step 5: write `src/data/splits.py` from `trackA_role`/`trackB_role`, adding Swarm-A same-day removal and 7-day buffers.
 4. Fix the devkit metric (`baselines/evaluation.py` line 39) into `src/eval/official_metric.py` and score MSIS and persistence.

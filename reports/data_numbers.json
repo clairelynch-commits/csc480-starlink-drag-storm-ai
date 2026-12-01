@@ -1,27 +1,27 @@
 {
- "n_density_files": 13052,
+ "n_density_files": 14205,
  "n_orphan": 23,
- "n_samples": 13029,
- "n_state_placeholder": 27,
- "n_alt_in_metres": 650,
+ "n_samples": 14182,
+ "n_state_placeholder": 39,
+ "n_alt_in_metres": 1791,
  "trackA": {
-  "train": 8119,
-  "unused": 3120,
-  "test": 1790
+  "train": 7116,
+  "unused": 4253,
+  "test": 1810,
+  "dropped_gap": 1003
  },
  "trackB": {
-  "unused": 8220,
-  "train": 3723,
+  "unused": 9373,
+  "train": 3349,
   "test": 1070,
+  "dropped_gap": 374,
   "buffer": 16
  },
- "scored_in_data": 1790,
- "scored_2003_missing": 463,
+ "scored_in_data": 1810,
+ "scored_2003_missing": 0,
  "private_eval_ids": 483,
- "private_eval_missing_ids": 20,
- "private_eval_missing_years": {
-  "2003": 20
- },
+ "private_eval_missing_ids": 0,
+ "private_eval_missing_years": {},
  "phase_1_2_ids": 1327,
  "phase_1_2_missing": 0,
  "AE_missing_pct_by_year": {
@@ -37,14 +37,14 @@
  "timeline_start": "2000-06-03 05:00:00",
  "timeline_end": "2024-12-31 00:00:00",
  "gap_flags": {
-  "flag_omni_gappy": 944,
-  "flag_dens_gappy": 660,
-  "flag_dens_short": 117,
-  "flag_any": 1552,
-  "n": 13029
+  "flag_omni_gappy": 1109,
+  "flag_dens_gappy": 760,
+  "flag_dens_short": 131,
+  "flag_any": 1798,
+  "n": 14182
  },
  "dens_rows_counts": {
-  "432": 7431,
+  "432": 8570,
   "433": 5481,
   "144": 7
  },
@@ -63,26 +63,33 @@
  "corr_logdens_alt": -0.677833808144058,
  "corr_logdens_f107": 0.6149324137830008,
  "storms_trackA": {
+  "dropped_gap": {
+   "storm_kp5": 258,
+   "storm_kp7": 63,
+   "storm_dst100": 80,
+   "storm_dst200": 20,
+   "n": 1003
+  },
   "test": {
-   "storm_kp5": 352,
-   "storm_kp7": 58,
-   "storm_dst100": 83,
-   "storm_dst200": 15,
-   "n": 1790
+   "storm_kp5": 366,
+   "storm_kp7": 64,
+   "storm_dst100": 87,
+   "storm_dst200": 18,
+   "n": 1810
   },
   "train": {
-   "storm_kp5": 1497,
-   "storm_kp7": 204,
-   "storm_dst100": 245,
-   "storm_dst200": 39,
-   "n": 8119
+   "storm_kp5": 1239,
+   "storm_kp7": 141,
+   "storm_dst100": 165,
+   "storm_dst200": 19,
+   "n": 7116
   },
   "unused": {
-   "storm_kp5": 474,
-   "storm_kp7": 37,
-   "storm_dst100": 45,
-   "storm_dst200": 6,
-   "n": 3120
+   "storm_kp5": 728,
+   "storm_kp7": 81,
+   "storm_dst100": 102,
+   "storm_dst200": 16,
+   "n": 4253
   }
  },
  "storms_trackB": {
@@ -93,6 +100,13 @@
    "storm_dst200": 0,
    "n": 16
   },
+  "dropped_gap": {
+   "storm_kp5": 57,
+   "storm_kp7": 7,
+   "storm_dst100": 6,
+   "storm_dst200": 1,
+   "n": 374
+  },
   "test": {
    "storm_kp5": 196,
    "storm_kp7": 49,
@@ -101,18 +115,18 @@
    "n": 1070
   },
   "train": {
-   "storm_kp5": 448,
-   "storm_kp7": 28,
-   "storm_dst100": 34,
-   "storm_dst200": 5,
-   "n": 3723
+   "storm_kp5": 391,
+   "storm_kp7": 21,
+   "storm_dst100": 28,
+   "storm_dst200": 4,
+   "n": 3349
   },
   "unused": {
-   "storm_kp5": 1679,
-   "storm_kp7": 222,
-   "storm_dst100": 278,
-   "storm_dst200": 43,
-   "n": 8220
+   "storm_kp5": 1947,
+   "storm_kp7": 272,
+   "storm_dst100": 339,
+   "storm_dst200": 56,
+   "n": 9373
   }
  },
  "kp_hourly_ge5_pct": 2.5537958819925364,
@@ -225,9 +239,11 @@
  "Swarm-B_vs_A_alt_diff_med_km": 59.36851594202125,
  "trackB_swarmC_test_with_same_day_swarmA_train": 480,
  "adjacent_overlap_pct_training": 97.67212710924991,
- "trackA_test_overlap_train_time": 1327,
- "trackA_test_n": 1790,
+ "trackA_test_overlap_train_time": 1347,
+ "trackA_test_n": 1810,
  "t0_midnight_frac_by_set": {
+  "2000-2010 CHAMP": 0.0,
+  "2002-2010 GRACE 2": 0.0,
   "2014-2020 SWARM B": 1.0,
   "2014-2020 SWARM C": 1.0,
   "2018-2020 GRACE-FO 1": 0.0,
