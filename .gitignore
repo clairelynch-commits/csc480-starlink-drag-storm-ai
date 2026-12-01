@@ -162,4 +162,4 @@ cython_debug/
 trained_model/
 predictions
 # STORM-AI dataset (downloaded locally, never commit)
-data/
+/data/
