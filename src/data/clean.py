@@ -6,8 +6,10 @@
    genuine value lies within 5% below it.
 2. Density inf, NaN and ~1e32 placeholders (any value > 1e-5 kg/m^3, far above
    any physical density at 250-550 km) -> NaN; non-positive values -> NaN.
-3. Samples with too many gaps are flagged (thresholds below are parameters;
-   Claire decides the final values).
+3. Samples with too many gaps are flagged (thresholds below). When
+   DROP_GAP_FROM_TRAIN is True (the default; set it in src/data/storm_ai.py
+   or pass drop_gap_train= to build_index), flagged samples are excluded
+   from training only and kept in eval/test so official scores stay comparable.
 4. Every rule reports how many values/samples it touched.
 """
 from __future__ import annotations

@@ -43,6 +43,12 @@ _OMNI_RE = re.compile(r"^omni2-(?P<fid>\d{5})-.*\.csv$")
 
 T0_TRACK_B_START = pd.Timestamp("2019-01-01")  # Starlink TLE history begins Nov 2019
 BUFFER = pd.Timedelta(days=7)                    # train/test gap for blocked splits
+# Cleaning options (defaults Claire approved). Change these to experiment;
+# build_index(drop_gap_train=...) also overrides the train-drop flag.
+TARGET_ROWS = 432                        # official 72 h window at 10-minute cadence
+TARGET_HORIZON = pd.Timedelta(hours=72)
+DROP_GAP_FROM_TRAIN = True               # drop gap-flagged samples from train only; keep in eval/test
+QC_PATH = REPO / "data" / "interim" / "sample_qc.parquet"
 
 
 def _read_states(path: Path) -> pd.DataFrame:
@@ -89,8 +95,16 @@ def _scan_set(set_dir: Path, source: str, set_name: str) -> pd.DataFrame:
     return dens.merge(states, on="file_id", how="left")
 
 
-def build_index(data_dir: Path = DATA) -> pd.DataFrame:
-    """Return one row per sample with satellite, t0, split flags, initial state and paths."""
+def build_index(data_dir: Path = DATA, drop_gap_train: bool | None = None,
+                qc_path: Path | None = None) -> pd.DataFrame:
+    """Return one row per sample with satellite, t0, split flags, initial state and paths.
+
+    If drop_gap_train is True (default: DROP_GAP_FROM_TRAIN) and the QC table from
+    run_qc() is present, gap-flagged samples are given role 'dropped_gap' in train
+    only; eval/test rows are left unchanged. Pass drop_gap_train=False to keep them.
+    """
+    if drop_gap_train is None:
+        drop_gap_train = DROP_GAP_FROM_TRAIN
     parts = [_scan_set(data_dir / "phase_1", "phase_1", "phase_1 training")]
     pe = data_dir / "private_eval"
     for d in sorted(pe.iterdir()):
@@ -121,9 +135,9 @@ def build_index(data_dir: Path = DATA) -> pd.DataFrame:
     idx["has_omni2"] = idx["omni2_path"].notna()
     idx["has_state"] = idx["sma_km"].notna()
 
-    # Track A: official training -> test on scored sets (Phase 1.2 + 2024)
+    # Track A: official training -> test on scored sets (Phase 1.2 + private eval, incl. 2003)
     idx["trackA_role"] = np.select(
-        [idx["orphan_density"], idx["is_training"], idx["is_scored"] & (idx["year"] != 2003)],
+        [idx["orphan_density"], idx["is_training"], idx["is_scored"]],
         ["orphan", "train", "test"], default="unused")
 
     # Track B (fusion): t0 >= 2019; hold out all Swarm-C and all of 2024
@@ -134,6 +148,16 @@ def build_index(data_dir: Path = DATA) -> pd.DataFrame:
     # 7-day buffer before the 2024 block (Swarm-C overlap is handled in leakage checks)
     near_2024 = (idx["trackB_role"] == "train") & (idx["t_end"] > pd.Timestamp("2024-01-01") - BUFFER)
     idx.loc[near_2024, "trackB_role"] = "buffer"
+
+    # Drop gap-flagged samples from training only (eval/test stay, so official scores stay comparable).
+    if drop_gap_train:
+        path = Path(qc_path) if qc_path is not None else QC_PATH
+        if path.exists():
+            qc = pd.read_parquet(path, columns=["file_id", "flag_any"])
+            flagged = set(qc.loc[qc["flag_any"].astype(bool), "file_id"])
+            gap = idx["file_id"].isin(flagged)
+            idx.loc[gap & idx["trackA_role"].eq("train"), "trackA_role"] = "dropped_gap"
+            idx.loc[gap & idx["trackB_role"].eq("train"), "trackB_role"] = "dropped_gap"
     return idx.sort_values(["t0", "file_id"]).reset_index(drop=True)
 
 
