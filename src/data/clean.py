@@ -10,7 +10,10 @@
    DROP_GAP_FROM_TRAIN is True (the default; set it in src/data/storm_ai.py
    or pass drop_gap_train= to build_index), flagged samples are excluded
    from training only and kept in eval/test so official scores stay comparable.
-4. Every rule reports how many values/samples it touched.
+4. Density targets are trimmed to TARGET_ROWS (default 432: the official
+   72 h window at 10-minute cadence, t0 < t <= t0+72 h). Set TARGET_ROWS
+   in src/data/storm_ai.py, or pass target_rows=/trim= to load_density.
+5. Every rule reports how many values/samples it touched.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from src.data.storm_ai import DENS_COL, REPO, build_index
+from src.data.storm_ai import DENS_COL, REPO, TARGET_ROWS, build_index, trim_density
 
 INTERIM = REPO / "data" / "interim"
 NON_DATA_COLS = {"YEAR", "DOY", "Hour", "Timestamp", "Bartels_rotation_number", "Flux_FLAG"}
@@ -106,6 +109,7 @@ def _qc_one(args):
     d = pd.read_csv(row["density_path"])
     d["Timestamp"] = pd.to_datetime(d["Timestamp"])
     d, dc = clean_density(d)
+    d = trim_density(d, t0, target_rows=TARGET_ROWS)
     v = d[DENS_COL].to_numpy()
     res.update({f"dens_{k}": n for k, n in dc.items()})
     ok = np.isfinite(v)

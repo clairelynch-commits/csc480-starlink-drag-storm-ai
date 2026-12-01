@@ -44,7 +44,7 @@ _OMNI_RE = re.compile(r"^omni2-(?P<fid>\d{5})-.*\.csv$")
 T0_TRACK_B_START = pd.Timestamp("2019-01-01")  # Starlink TLE history begins Nov 2019
 BUFFER = pd.Timedelta(days=7)                    # train/test gap for blocked splits
 # Cleaning options (defaults Claire approved). Change these to experiment;
-# build_index(drop_gap_train=...) also overrides the train-drop flag.
+# build_index(drop_gap_train=...) and load_density(target_rows=..., trim=...) also override them.
 TARGET_ROWS = 432                        # official 72 h window at 10-minute cadence
 TARGET_HORIZON = pd.Timedelta(hours=72)
 DROP_GAP_FROM_TRAIN = True               # drop gap-flagged samples from train only; keep in eval/test
@@ -170,12 +170,28 @@ def load_omni2(row_or_path, parse_time: bool = True) -> pd.DataFrame:
     return df
 
 
-def load_density(row_or_path) -> pd.DataFrame:
-    """Load one sample's 72 h orbit-mean density target (raw, placeholders not yet cleaned)."""
+def trim_density(dens: pd.DataFrame, t0, target_rows: int = TARGET_ROWS) -> pd.DataFrame:
+    """Keep the official target window: rows after t0 through t0+72 h, at most target_rows."""
+    t0 = pd.Timestamp(t0)
+    out = dens.loc[(dens["Timestamp"] > t0) & (dens["Timestamp"] <= t0 + TARGET_HORIZON)]
+    return out.sort_values("Timestamp").iloc[:target_rows].reset_index(drop=True)
+
+
+def load_density(row_or_path, t0=None, target_rows: int = TARGET_ROWS, trim: bool = True) -> pd.DataFrame:
+    """Load one sample's orbit-mean density target (raw, placeholders not yet cleaned).
+
+    By default, trims to the official 432-row window after t0 (t0 < t <= t0+72 h).
+    Pass trim=False for the raw file, or set target_rows to change the length.
+    t0 is taken from the sample row when one is passed.
+    """
     path = row_or_path["density_path"] if not isinstance(row_or_path, (str, Path)) else row_or_path
+    if t0 is None and not isinstance(row_or_path, (str, Path)):
+        t0 = row_or_path["t0"]
     df = pd.read_csv(path)
     df["Timestamp"] = pd.to_datetime(df["Timestamp"])
     df[DENS_COL] = pd.to_numeric(df[DENS_COL], errors="coerce")
+    if trim and t0 is not None:
+        df = trim_density(df, t0, target_rows=target_rows)
     return df
 
 
