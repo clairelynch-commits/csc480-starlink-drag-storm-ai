@@ -65,6 +65,20 @@ def prepare_combined_frame(ground_truth: dict, participant: dict) -> pd.DataFram
     return combined_df
 
 
+def lead_time_weights(delta_times, epsilon: float = EPSILON) -> np.ndarray:
+    """Exponential early-lead weights used by the official Propagation Score.
+
+    Weight is 1 at the first lead time and `epsilon` at the last. A single
+    lead time gets weight 1. `delta_times` must be in ascending order.
+    """
+    dt = np.asarray(delta_times, dtype=float)
+    if dt.size < 2:
+        return np.ones_like(dt, dtype=float)
+    total_duration = max(float(dt[-1] - dt[0]), 1e-12)
+    decay_rate = -np.log(epsilon) / total_duration
+    return np.exp(-decay_rate * (dt - dt[0]))
+
+
 def score_combined(combined_df: pd.DataFrame, epsilon: float = EPSILON) -> float:
     """Propagation Score from an already-combined official DataFrame."""
     if combined_df.empty:
@@ -75,13 +89,7 @@ def score_combined(combined_df: pd.DataFrame, epsilon: float = EPSILON) -> float
     mse_grouped = df.groupby("DeltaTime")[["MSIS_ErrorSq", "Pred_ErrorSq"]].mean()
     rmse_df = mse_grouped.apply(np.sqrt)
     rmse_df.columns = ["MSIS_RMSE", "Pred_RMSE"]
-    delta_times = rmse_df.index.values
-    if len(delta_times) < 2:
-        weights = np.ones_like(delta_times, dtype=float)
-    else:
-        total_duration = max(delta_times[-1] - delta_times[0], 1e-12)
-        decay_rate = -np.log(epsilon) / total_duration
-        weights = np.exp(-decay_rate * (delta_times - delta_times[0]))
+    weights = lead_time_weights(rmse_df.index.values, epsilon=epsilon)
     rmse_df["MSIS_RMSE"] = rmse_df["MSIS_RMSE"].replace(0, 1e-32)
     rmse_df["Skill"] = 1 - (rmse_df["Pred_RMSE"] / rmse_df["MSIS_RMSE"])
     skill_scores = rmse_df["Skill"].values

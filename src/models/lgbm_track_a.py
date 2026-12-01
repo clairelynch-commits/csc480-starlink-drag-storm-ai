@@ -10,20 +10,23 @@ Forecast-valid features at t0 only:
   latitude, cyclic longitude).
 * calendar cycles of t0 (doy, UTC hour).
 * the frozen-at-t0 MSIS prior at the prediction epoch, as log(rho_msis).
-* when a cleaned density at or before t0 exists, the persistence log-residual
-  log(rho_t0) - log(rho_msis_h). This uses only observations with timestamp
-  <= t0. Many training files start a few seconds *after* t0 (the first
-  official target is t0 < t), so the feature is often missing in train
-  (~26%) but present in official test (~90%), where files more often
-  include an exact t0 row. We do not copy the persistence baseline's
-  fallback to the first post-t0 target: that value is inside the official
-  432-row window (and would make the first, early-weighted point a perfect
-  match).
+  MSIS is not a provided file, but it is computable from the allowed
+  initial state and OMNI2 drivers (same rule as the official PersistenceMSIS
+  baseline).
 
-One LightGBM model is trained on all 432 horizons with horizon_hours as a
-feature (BiMA-style direct multi-horizon). Predictions are
-rho_hat = rho_msis * exp(y_hat). SDI is not used: Starlink TLEs start in
-2019 and would be missing for most of Track A.
+Observed density is the 72 h *target*, not a competition inference input
+(docs/dataset.md, docs/submission.md: initial_states + 60 d OMNI2 + 60 d
+GOES only). `use_rho_t0` is therefore False by default, so train and test
+see the same features. If enabled, both sides use only timestamp <= t0
+(no post-t0 fallback); that is still not a legal official-inference input.
+
+Training rows can be weighted with the official PS early-lead exponential
+schedule (weight 1 at the sample's first target, epsilon at the last).
+After training, a residual-decay blend ŷ(h) * α(h) shrinks the residual
+toward 0 (MSIS) at later leads; α_end is chosen on the train-only valid
+split by Propagation Score. Predictions are rho_hat = rho_msis * exp(ŷ).
+SDI is not used: Starlink TLEs start in 2019 and would be missing for
+most of Track A.
 
 Published BiMA numbers in docs/results.md are a normalized composite
 (M_norm = 1.000), a ~44% error reduction, ~67.7% RMSE reduction vs MSIS,
@@ -171,20 +174,23 @@ def assemble_frame(
     idx: pd.DataFrame,
     cache: pd.DataFrame,
     omni_feat: pd.DataFrame,
-    rho_t0: pd.Series,
     file_ids: list[int],
+    rho_t0: pd.Series | None = None,
+    use_rho_t0: bool = False,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Long (sample x horizon) frame for the given file_ids."""
+    """Long (sample x horizon) frame for the given file_ids.
+
+    When use_rho_t0 is False (the default, and the competition-legal
+    setting), train and test get identical feature columns with no
+    observed-density input. When True, both sides use the same
+    timestamp <= t0 rule; missing values stay NaN (no post-t0 fallback).
+    """
     ids = set(int(i) for i in file_ids)
     meta = idx.loc[idx["file_id"].isin(ids) & ~idx["orphan_density"]].copy()
     meta = meta.sort_values("file_id").reset_index(drop=True)
     omni_at = lookup_omni_at_t0(omni_feat, meta["t0"])
     static = pd.concat([meta[["file_id", "satellite", *ORBIT_COLS, "lon_deg"]].reset_index(drop=True), omni_at], axis=1)
     static = add_calendar_features(static, meta["t0"])
-    rho_map = rho_t0.copy()
-    rho_map.index = rho_map.index.astype(int)
-    static["rho_t0"] = static["file_id"].astype(int).map(rho_map)
-    static["log_rho_t0"] = np.log(static["rho_t0"].to_numpy(dtype=float))
     static["satellite"] = static["satellite"].astype("category")
 
     long = cache.loc[cache["file_id"].isin(ids),
@@ -199,7 +205,13 @@ def assemble_frame(
     long["horizon_hours"] = dt_h
     long["log_rho_msis"] = np.log(long["rho_msis"].to_numpy(dtype=float))
     long = long.merge(static, on="file_id", how="left")
-    long["persist_log_resid"] = long["log_rho_t0"] - long["log_rho_msis"]
+    if use_rho_t0:
+        if rho_t0 is None:
+            raise ValueError("use_rho_t0=True requires a rho_t0 series (timestamp <= t0 only)")
+        rho_map = rho_t0.copy()
+        rho_map.index = rho_map.index.astype(int)
+        long["log_rho_t0"] = np.log(long["file_id"].astype(int).map(rho_map).to_numpy(dtype=float))
+        long["persist_log_resid"] = long["log_rho_t0"] - long["log_rho_msis"]
 
     drop = {"Timestamp", "t0", "rho_obs", "rho_msis", "rho_t0", "y_log_resid", "file_id"}
     features = [c for c in long.columns if c not in drop]
@@ -234,22 +246,83 @@ def rho_from_residual(y_hat: np.ndarray, rho_msis: np.ndarray) -> np.ndarray:
     return np.asarray(rho_msis, dtype=float) * np.exp(np.asarray(y_hat, dtype=float))
 
 
+def ps_row_weights(file_ids, timestamps, epsilon: float = 1e-5) -> np.ndarray:
+    """Per-row official PS early-lead weights (1 at each sample's first target)."""
+    from src.eval.official_metric import lead_time_weights
+    df = pd.DataFrame({
+        "file_id": np.asarray(file_ids),
+        "ts": pd.to_datetime(timestamps),
+    }).reset_index(drop=True)
+    w = np.ones(len(df), dtype=float)
+    for _, g in df.groupby("file_id", sort=False):
+        order = g.sort_values("ts")
+        dt = (order["ts"] - order["ts"].iloc[0]).dt.total_seconds().to_numpy()
+        w[order.index.to_numpy()] = lead_time_weights(dt, epsilon=epsilon)
+    return w
+
+
+def apply_decay_blend(y_hat, timestamps, file_ids, alpha_end: float) -> np.ndarray:
+    """Shrink residual toward 0 (MSIS) at later leads: ŷ_blend = ŷ * α(h).
+
+    α is the official early-lead schedule ending at `alpha_end` (1 means
+    no blend; 1e-5 matches the PS weight at the last lead).
+    """
+    y_hat = np.asarray(y_hat, dtype=float)
+    if alpha_end >= 1.0:
+        return y_hat.copy()
+    from src.eval.official_metric import lead_time_weights
+    df = pd.DataFrame({
+        "file_id": np.asarray(file_ids),
+        "ts": pd.to_datetime(timestamps),
+        "y": y_hat,
+    }).reset_index(drop=True)
+    out = np.empty(len(df), dtype=float)
+    for _, g in df.groupby("file_id", sort=False):
+        order = g.sort_values("ts")
+        dt = (order["ts"] - order["ts"].iloc[0]).dt.total_seconds().to_numpy()
+        alpha = lead_time_weights(dt, epsilon=float(alpha_end))
+        out[order.index.to_numpy()] = order["y"].to_numpy() * alpha
+    return out
+
+
+def select_blend_alpha(frame: pd.DataFrame, y_hat: np.ndarray, grid: list[float]) -> tuple[float, dict]:
+    """Pick alpha_end on a validation frame by official Propagation Score."""
+    from src.eval.official_metric import propagation_score
+    scores = {}
+    best_a, best_ps = 1.0, -np.inf
+    for a in grid:
+        yb = apply_decay_blend(y_hat, frame["Timestamp"], frame["file_id"], float(a))
+        rho = rho_from_residual(yb, frame["rho_msis"].to_numpy())
+        ps = propagation_score(frame["rho_obs"], rho, frame["rho_msis"],
+                               frame["Timestamp"], frame["file_id"])
+        scores[float(a)] = float(ps)
+        if np.isfinite(ps) and ps > best_ps:
+            best_a, best_ps = float(a), float(ps)
+    return best_a, scores
+
+
 def train_model(frame: pd.DataFrame, features: list[str], fit_ids: list[int],
                 valid_ids: list[int], cfg: dict, model_path: Path = MODEL_PATH) -> lgb.Booster:
     cat = ["satellite"] if "satellite" in features else []
     ycol = "y_log_resid"
+    use_w = bool(cfg.get("ps_weights", False))
 
     def _xy(ids):
-        part = frame.loc[frame["file_id"].isin(ids), features + [ycol]]
+        cols = features + [ycol, "file_id", "Timestamp"]
+        part = frame.loc[frame["file_id"].isin(ids), cols].copy()
         ok = np.isfinite(part[ycol].to_numpy())
-        return part.loc[ok, features], part.loc[ok, ycol]
+        part = part.loc[ok].reset_index(drop=True)
+        w = ps_row_weights(part["file_id"], part["Timestamp"]) if use_w else None
+        return part[features], part[ycol], w
 
-    x_fit, y_fit = _xy(fit_ids)
-    x_val, y_val = _xy(valid_ids)
-    print(f"  fit rows {len(x_fit):,}  valid rows {len(x_val):,}  features {len(features)}", flush=True)
-    dfit = lgb.Dataset(x_fit, label=y_fit, feature_name=features, categorical_feature=cat, free_raw_data=False)
-    dval = lgb.Dataset(x_val, label=y_val, feature_name=features, categorical_feature=cat, reference=dfit,
-                       free_raw_data=False)
+    x_fit, y_fit, w_fit = _xy(fit_ids)
+    x_val, y_val, w_val = _xy(valid_ids)
+    print(f"  fit rows {len(x_fit):,}  valid rows {len(x_val):,}  features {len(features)}"
+          f"  ps_weights={use_w}", flush=True)
+    dfit = lgb.Dataset(x_fit, label=y_fit, weight=w_fit, feature_name=features,
+                       categorical_feature=cat, free_raw_data=False)
+    dval = lgb.Dataset(x_val, label=y_val, weight=w_val, feature_name=features,
+                       categorical_feature=cat, reference=dfit, free_raw_data=False)
     callbacks = [lgb.log_evaluation(50)]
     es = int(cfg.get("early_stopping_rounds") or 0)
     if es:
@@ -272,7 +345,7 @@ def train_model(frame: pd.DataFrame, features: list[str], fit_ids: list[int],
 
 
 def score_predictions(idx: pd.DataFrame, cache: pd.DataFrame, pred: pd.DataFrame,
-                      timeline: pd.DataFrame) -> pd.DataFrame:
+                      timeline: pd.DataFrame, model_name: str = MODEL_NAME) -> pd.DataFrame:
     """pred must have file_id, Timestamp, rho_pred. Scored on official Track A subsets."""
     split = make_track_split(idx, "A", drop_same_day_swarm_a=False)
     test_ids = set(split["roles"]["test"])
@@ -292,15 +365,22 @@ def score_predictions(idx: pd.DataFrame, cache: pd.DataFrame, pred: pd.DataFrame
     for name, df in subsets.items():
         if df.empty:
             continue
-        rows.append(_score_subset(name, MODEL_NAME, df, df["rho_pred"].to_numpy()))
+        rows.append(_score_subset(name, model_name, df, df["rho_pred"].to_numpy()))
     return pd.DataFrame(rows)
 
 
-def append_baselines(rows: pd.DataFrame, out_path: Path = OUT_PATH) -> pd.DataFrame:
+def append_baselines(rows: pd.DataFrame, out_path: Path = OUT_PATH,
+                     model_name: str = MODEL_NAME,
+                     previous_name: str = "lgbm_track_a_v1") -> pd.DataFrame:
+    """Write new scores; keep the prior LightGBM rows under `previous_name`."""
     out_path = Path(out_path)
     prev = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
     if len(prev):
-        prev = prev.loc[prev["model"] != MODEL_NAME]
+        if previous_name and (prev["model"] == model_name).any() and not (prev["model"] == previous_name).any():
+            prev = prev.copy()
+            prev.loc[prev["model"] == model_name, "model"] = previous_name
+        else:
+            prev = prev.loc[prev["model"] != model_name]
     out = pd.concat([prev, rows], ignore_index=True) if len(prev) else rows
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(out_path, index=False)
@@ -310,8 +390,10 @@ def append_baselines(rows: pd.DataFrame, out_path: Path = OUT_PATH) -> pd.DataFr
 
 
 def run(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PATH,
-        out_path: Path = OUT_PATH, model_path: Path = MODEL_PATH) -> pd.DataFrame:
+        out_path: Path = OUT_PATH, model_path: Path = MODEL_PATH,
+        skip_train: bool = False) -> pd.DataFrame:
     cfg = load_config(config_path)
+    use_rho_t0 = bool(cfg.get("use_rho_t0", False))
     print("loading index, MSIS cache, OMNI2 timeline ...", flush=True)
     idx = build_index()
     cache = pd.read_parquet(cache_path)
@@ -320,7 +402,8 @@ def run(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PATH,
                              drop_same_day_swarm_a=bool(cfg.get("drop_same_day_swarm_a", False)))
     train_ids = split["roles"]["train"]
     test_ids = split["roles"]["test"]
-    print(f"  Track {cfg.get('track', 'A')} train {len(train_ids)}  test {len(test_ids)}", flush=True)
+    print(f"  Track {cfg.get('track', 'A')} train {len(train_ids)}  test {len(test_ids)}"
+          f"  use_rho_t0={use_rho_t0}", flush=True)
 
     omni_feat = build_omni_feature_frame(
         timeline,
@@ -330,27 +413,46 @@ def run(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PATH,
         roll_stats=cfg["roll_stats"],
         f107_trail_hours=int(cfg.get("f107_trail_hours") or 0),
     )
-    rho_t0 = build_t0_density(idx.loc[idx["file_id"].isin(set(train_ids) | set(test_ids))])
-    def _frac(ids):
-        s = rho_t0.reindex([int(i) for i in ids])
-        return float(s.notna().mean()), int(s.notna().sum()), int(len(s))
-    tr, te = _frac(train_ids), _frac(test_ids)
-    print(f"  t0 density finite: train {tr[1]}/{tr[2]} ({tr[0]:.3f}), "
-          f"test {te[1]}/{te[2]} ({te[0]:.3f})  (no post-t0 fallback)", flush=True)
+    rho_t0 = None
+    if use_rho_t0:
+        rho_t0 = build_t0_density(idx.loc[idx["file_id"].isin(set(train_ids) | set(test_ids))])
+        def _frac(ids):
+            s = rho_t0.reindex([int(i) for i in ids])
+            return float(s.notna().mean()), int(s.notna().sum()), int(len(s))
+        tr, te = _frac(train_ids), _frac(test_ids)
+        print(f"  t0 density finite: train {tr[1]}/{tr[2]} ({tr[0]:.3f}), "
+              f"test {te[1]}/{te[2]} ({te[0]:.3f})  (timestamp <= t0 only)", flush=True)
     needed = sorted(set(train_ids) | set(test_ids))
-    frame, features = assemble_frame(idx, cache, omni_feat, rho_t0, needed)
+    frame, features = assemble_frame(idx, cache, omni_feat, needed, rho_t0=rho_t0, use_rho_t0=use_rho_t0)
+    banned = {"persist_log_resid", "log_rho_t0", "rho_t0", "rho_obs", "y_log_resid"}
+    if not use_rho_t0 and (banned & set(features)):
+        raise RuntimeError(f"observed-density features leaked into the legal set: {banned & set(features)}")
     fit_ids, valid_ids = _split_train_valid(train_ids, float(cfg["valid_file_fraction"]), int(cfg["seed"]))
-    # valid file_ids are a subset of train only
     overlap = set(valid_ids) & set(test_ids)
     if overlap:
         raise RuntimeError(f"valid split leaked {len(overlap)} test ids")
     if set(fit_ids) & set(test_ids) or set(fit_ids) & set(valid_ids):
         raise RuntimeError("fit ids overlap test or valid")
-    print(f"training LightGBM (seed {cfg['seed']}, valid files {len(valid_ids)}) ...", flush=True)
-    booster = train_model(frame, features, fit_ids, valid_ids, cfg, model_path=model_path)
+    if skip_train:
+        print(f"loading LightGBM from {model_path} (skip-train)", flush=True)
+        booster = lgb.Booster(model_file=str(model_path))
+    else:
+        print(f"training LightGBM (seed {cfg['seed']}, valid files {len(valid_ids)}) ...", flush=True)
+        booster = train_model(frame, features, fit_ids, valid_ids, cfg, model_path=model_path)
 
-    test_frame = frame.loc[frame["file_id"].isin(test_ids)].copy()
-    test_frame["y_hat"] = booster.predict(test_frame[features], num_iteration=booster.best_iteration)
+    def _predict(ids):
+        part = frame.loc[frame["file_id"].isin(ids)].copy()
+        part["y_raw"] = booster.predict(part[features], num_iteration=booster.best_iteration)
+        return part
+
+    val_part = _predict(valid_ids)
+    grid = [float(a) for a in cfg.get("blend_alpha_end_grid", [1.0])]
+    alpha_end, blend_scores = select_blend_alpha(val_part, val_part["y_raw"].to_numpy(), grid)
+    print(f"  selected blend alpha_end={alpha_end}  valid PS by alpha_end={blend_scores}", flush=True)
+
+    test_frame = _predict(test_ids)
+    test_frame["y_hat"] = apply_decay_blend(test_frame["y_raw"].to_numpy(), test_frame["Timestamp"],
+                                            test_frame["file_id"], alpha_end)
     test_frame["rho_pred"] = rho_from_residual(test_frame["y_hat"].to_numpy(), test_frame["rho_msis"].to_numpy())
     rows = score_predictions(idx, cache, test_frame[["file_id", "Timestamp", "rho_pred"]], timeline)
     return append_baselines(rows, out_path=out_path)
@@ -362,8 +464,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--cache", type=Path, default=CACHE_PATH)
     p.add_argument("--out", type=Path, default=OUT_PATH)
     p.add_argument("--model", type=Path, default=MODEL_PATH)
+    p.add_argument("--skip-train", action="store_true",
+                   help="Load an existing model and only select the blend and score.")
     args = p.parse_args(argv)
-    run(config_path=args.config, cache_path=args.cache, out_path=args.out, model_path=args.model)
+    run(config_path=args.config, cache_path=args.cache, out_path=args.out,
+        model_path=args.model, skip_train=args.skip_train)
 
 
 if __name__ == "__main__":

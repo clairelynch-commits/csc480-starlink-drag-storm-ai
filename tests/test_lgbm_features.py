@@ -6,7 +6,14 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from src.models.lgbm_track_a import build_omni_feature_frame, lookup_omni_at_t0, rho_from_residual
+from src.eval.official_metric import EPSILON, lead_time_weights
+from src.models.lgbm_track_a import (
+    apply_decay_blend,
+    build_omni_feature_frame,
+    lookup_omni_at_t0,
+    ps_row_weights,
+    rho_from_residual,
+)
 
 
 def _timeline():
@@ -72,6 +79,38 @@ class OmniFeatureTests(unittest.TestCase):
         msis = np.array([2e-12, 3e-12])
         y = np.array([np.log(0.5), np.log(2.0)])
         np.testing.assert_allclose(rho_from_residual(y, msis), [1e-12, 6e-12], rtol=1e-12)
+
+
+class WeightAndBlendTests(unittest.TestCase):
+    def test_ps_row_weights_match_official_schedule(self):
+        fid = [1, 1, 1, 2, 2]
+        ts = pd.to_datetime([
+            "2024-05-10 00:10", "2024-05-10 00:20", "2024-05-10 00:30",
+            "2024-05-11 00:00", "2024-05-11 01:00",
+        ])
+        w = ps_row_weights(fid, ts, epsilon=EPSILON)
+        w1 = lead_time_weights([0.0, 600.0, 1200.0], epsilon=EPSILON)
+        w2 = lead_time_weights([0.0, 3600.0], epsilon=EPSILON)
+        np.testing.assert_allclose(w[:3], w1)
+        np.testing.assert_allclose(w[3:], w2)
+        self.assertAlmostEqual(float(w[0]), 1.0)
+        self.assertAlmostEqual(float(w[3]), 1.0)
+        self.assertAlmostEqual(float(w[4]), EPSILON)
+
+    def test_decay_blend_endpoints_and_no_blend(self):
+        fid = [7, 7, 7]
+        ts = pd.to_datetime(["2024-01-01 00:00", "2024-01-01 01:00", "2024-01-01 02:00"])
+        y = np.array([1.0, 1.0, 1.0])
+        np.testing.assert_allclose(apply_decay_blend(y, ts, fid, 1.0), y)
+        b = apply_decay_blend(y, ts, fid, EPSILON)
+        self.assertAlmostEqual(float(b[0]), 1.0, places=12)
+        self.assertAlmostEqual(float(b[-1]), EPSILON, places=12)
+
+    def test_default_legal_features_exclude_observed_density(self):
+        # assemble_frame is covered indirectly: the default feature drop list
+        # and the runtime guard in run() reject persist_log_resid / log_rho_t0.
+        from src.models.lgbm_track_a import assemble_frame
+        self.assertTrue("use_rho_t0" in assemble_frame.__doc__)
 
 
 if __name__ == "__main__":

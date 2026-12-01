@@ -11,7 +11,9 @@ import pandas as pd
 
 from src.eval.official_metric import (
     DensityModelEvaluator,
+    EPSILON,
     _pad_or_truncate,
+    lead_time_weights,
     propagation_score,
     rmse,
 )
@@ -77,6 +79,14 @@ class OfficialMetricTests(unittest.TestCase):
     def test_rmse_helper(self):
         self.assertAlmostEqual(rmse([0.0, 0.0], [3.0, 4.0]), 5.0 / np.sqrt(2))
         self.assertTrue(np.isnan(rmse([np.nan], [np.nan])))
+
+    def test_lead_time_weights_match_official_endpoints(self):
+        w = lead_time_weights([0.0, 3600.0, 7200.0], epsilon=EPSILON)
+        self.assertEqual(len(w), 3)
+        self.assertAlmostEqual(float(w[0]), 1.0, places=12)
+        self.assertAlmostEqual(float(w[-1]), EPSILON, places=12)
+        self.assertTrue(np.all(np.diff(w) < 0))
+        np.testing.assert_array_equal(lead_time_weights([0.0]), [1.0])
 
 
 if __name__ == "__main__":
