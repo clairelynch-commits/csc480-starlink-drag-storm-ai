@@ -1,0 +1,34 @@
+{
+  "seed": 480,
+  "track": "A",
+  "drop_same_day_swarm_a": false,
+  "drop_ae": true,
+  "omni_columns": [
+    "Kp",
+    "ap_index_nT",
+    "Dst_index_nT",
+    "f10.7_index",
+    "BZ_nT_GSM",
+    "SW_Plasma_Speed_km_s"
+  ],
+  "lags_hours": [1, 3, 6, 12, 24, 48, 72],
+  "roll_windows_hours": [24, 72, 648],
+  "roll_stats": ["mean", "max", "std"],
+  "f107_trail_hours": 1944,
+  "valid_file_fraction": 0.1,
+  "num_boost_round": 1000,
+  "early_stopping_rounds": 50,
+  "num_threads": 6,
+  "lgbm": {
+    "objective": "regression",
+    "metric": "l2",
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_data_in_leaf": 200,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "verbosity": -1
+  }
+}
