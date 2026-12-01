@@ -1,0 +1,363 @@
+{
+ "n_density_files": 13052,
+ "n_orphan": 23,
+ "n_samples": 13029,
+ "n_state_placeholder": 27,
+ "n_alt_in_metres": 650,
+ "trackA": {
+  "train": 8119,
+  "unused": 3120,
+  "test": 1790
+ },
+ "trackB": {
+  "unused": 8220,
+  "train": 3723,
+  "test": 1070,
+  "buffer": 16
+ },
+ "scored_in_data": 1790,
+ "scored_2003_missing": 463,
+ "private_eval_ids": 483,
+ "private_eval_missing_ids": 20,
+ "private_eval_missing_years": {
+  "2003": 20
+ },
+ "phase_1_2_ids": 1327,
+ "phase_1_2_missing": 0,
+ "AE_missing_pct_by_year": {
+  "2019": 0.0,
+  "2020": 100.0,
+  "2021": 100.0,
+  "2022": 100.0,
+  "2023": 100.0,
+  "2024": 98.6
+ },
+ "BZ_missing_pct_2022": 8.7,
+ "timeline_hours": 215444,
+ "timeline_start": "2000-06-03 05:00:00",
+ "timeline_end": "2024-12-31 00:00:00",
+ "gap_flags": {
+  "flag_omni_gappy": 944,
+  "flag_dens_gappy": 660,
+  "flag_dens_short": 117,
+  "flag_any": 1552,
+  "n": 13029
+ },
+ "dens_rows_counts": {
+  "432": 7431,
+  "433": 5481,
+  "144": 7
+ },
+ "dens_first_offset_gt_10min": 16,
+ "omni_last_row_before_t0_max_h": 0.9997222222222222,
+ "omni_last_row_after_t0": 0,
+ "alt_range_km": [
+  265.9853529722588,
+  545.1073407325083
+ ],
+ "dens_range": [
+  2.0852453419184928e-14,
+  1.5730354852137263e-11
+ ],
+ "within_sample_ratio_p99": 3.3970818030949967,
+ "corr_logdens_alt": -0.677833808144058,
+ "corr_logdens_f107": 0.6149324137830008,
+ "storms_trackA": {
+  "test": {
+   "storm_kp5": 352,
+   "storm_kp7": 58,
+   "storm_dst100": 83,
+   "storm_dst200": 15,
+   "n": 1790
+  },
+  "train": {
+   "storm_kp5": 1497,
+   "storm_kp7": 204,
+   "storm_dst100": 245,
+   "storm_dst200": 39,
+   "n": 8119
+  },
+  "unused": {
+   "storm_kp5": 474,
+   "storm_kp7": 37,
+   "storm_dst100": 45,
+   "storm_dst200": 6,
+   "n": 3120
+  }
+ },
+ "storms_trackB": {
+  "buffer": {
+   "storm_kp5": 0,
+   "storm_kp7": 0,
+   "storm_dst100": 0,
+   "storm_dst200": 0,
+   "n": 16
+  },
+  "test": {
+   "storm_kp5": 196,
+   "storm_kp7": 49,
+   "storm_dst100": 61,
+   "storm_dst200": 12,
+   "n": 1070
+  },
+  "train": {
+   "storm_kp5": 448,
+   "storm_kp7": 28,
+   "storm_dst100": 34,
+   "storm_dst200": 5,
+   "n": 3723
+  },
+  "unused": {
+   "storm_kp5": 1679,
+   "storm_kp7": 222,
+   "storm_dst100": 278,
+   "storm_dst200": 43,
+   "n": 8220
+  }
+ },
+ "kp_hourly_ge5_pct": 2.5537958819925364,
+ "kp_max": 9.0,
+ "dst_min": -422.0,
+ "dst_min_time": "2003-11-20 20:00:00",
+ "dst100_events_total": 95,
+ "dst100_events_2019_2024": 17,
+ "samples_Feb 2022": {
+  "GRACE-FO1": 21,
+  "Swarm-A": 8,
+  "Swarm-B": 9,
+  "Swarm-C": 8
+ },
+ "peak_over_median_Feb 2022_GRACE-FO1": 2.128957194355515,
+ "peak_over_median_Feb 2022_Swarm-A": 1.897549406174485,
+ "peak_over_median_Feb 2022_Swarm-B": 2.0335636707782587,
+ "peak_over_median_Feb 2022_Swarm-C": 1.8983743563740403,
+ "kp_max_Feb 2022": 5.3,
+ "dst_min_Feb 2022": -66.0,
+ "samples_Gannon May 2024": {
+  "GRACE-FO1": 20,
+  "Swarm-A": 8,
+  "Swarm-B": 8,
+  "Swarm-C": 8
+ },
+ "peak_over_median_Gannon May 2024_GRACE-FO1": 3.7715567476519882,
+ "peak_over_median_Gannon May 2024_Swarm-A": 4.05675286172463,
+ "peak_over_median_Gannon May 2024_Swarm-B": 4.770674913647887,
+ "peak_over_median_Gannon May 2024_Swarm-C": 4.043265775532596,
+ "kp_max_Gannon May 2024": 9.0,
+ "dst_min_Gannon May 2024": -412.0,
+ "gp_rows": 492469,
+ "gp_sats": 150,
+ "gp_dupes_dropped": 107777,
+ "gp_epoch_range": [
+  "2019-11-14 22:00:01.999584",
+  "2024-12-31 23:19:39.885024"
+ ],
+ "cadence_median_dt_h": 9.55393362,
+ "epochs_per_day_median": 2.1487097766088294,
+ "sats_with_gap_gt_2d": 150,
+ "max_gap_days": 32.77537807,
+ "burn_epochs": 18340,
+ "sats_with_burn": 150,
+ "first_epoch_median": "2020-10-30 20:00:01.000224",
+ "shell_epoch_frac": 0.9158302349995634,
+ "coasting_sat_days_frac": 0.8487603578309677,
+ "starlink_decay_quiet_m_day_Feb 2022": -3.900010162851686,
+ "starlink_decay_storm_peak_m_day_Feb 2022": 21.991008431996306,
+ "starlink_decay_ratio_Feb 2022": -5.638705417094731,
+ "starlink_sats_per_day_Feb 2022": 144.5,
+ "starlink_decay_quiet_m_day_Gannon May 2024": 19.320847869039426,
+ "starlink_decay_storm_peak_m_day_Gannon May 2024": 134.04776331663015,
+ "starlink_decay_ratio_Gannon May 2024": 6.937985549352323,
+ "starlink_sats_per_day_Gannon May 2024": 117.0,
+ "starlink_week_slopes_Feb 2022": {
+  "2022-01-20": {
+   "decay_m_day_median": 1.0,
+   "iqr_m_day": 5.8,
+   "n_sats": 145
+  },
+  "2022-01-27": {
+   "decay_m_day_median": 0.3,
+   "iqr_m_day": 5.9,
+   "n_sats": 150
+  },
+  "2022-02-03": {
+   "decay_m_day_median": -8.4,
+   "iqr_m_day": 6.4,
+   "n_sats": 143
+  },
+  "2022-02-10": {
+   "decay_m_day_median": -9.7,
+   "iqr_m_day": 6.8,
+   "n_sats": 143
+  }
+ },
+ "starlink_week_slopes_Gannon May 2024": {
+  "2024-04-26": {
+   "decay_m_day_median": -0.3,
+   "iqr_m_day": 9.5,
+   "n_sats": 149
+  },
+  "2024-05-03": {
+   "decay_m_day_median": 0.3,
+   "iqr_m_day": 7.7,
+   "n_sats": 149
+  },
+  "2024-05-10": {
+   "decay_m_day_median": 9.8,
+   "iqr_m_day": 13.6,
+   "n_sats": 124
+  },
+  "2024-05-17": {
+   "decay_m_day_median": -0.0,
+   "iqr_m_day": 13.4,
+   "n_sats": 149
+  }
+ },
+ "Swarm-C_t0_eq_SwarmA_train": 478,
+ "Swarm-C_scored_t0_eq_SwarmA_train": 476,
+ "Swarm-C_vs_A_logcorr": 0.9968060998396295,
+ "Swarm-C_vs_A_median_ratio": 0.9991638271394051,
+ "Swarm-C_vs_A_alt_diff_med_km": -0.012658912532003797,
+ "Swarm-B_t0_eq_SwarmA_train": 719,
+ "Swarm-B_scored_t0_eq_SwarmA_train": 716,
+ "Swarm-B_vs_A_logcorr": 0.9808670781381083,
+ "Swarm-B_vs_A_median_ratio": 0.3215395717790376,
+ "Swarm-B_vs_A_alt_diff_med_km": 59.36851594202125,
+ "trackB_swarmC_test_with_same_day_swarmA_train": 480,
+ "adjacent_overlap_pct_training": 97.67212710924991,
+ "trackA_test_overlap_train_time": 1327,
+ "trackA_test_n": 1790,
+ "t0_midnight_frac_by_set": {
+  "2014-2020 SWARM B": 1.0,
+  "2014-2020 SWARM C": 1.0,
+  "2018-2020 GRACE-FO 1": 0.0,
+  "2020 SWARM A": 1.0,
+  "2021-2024 GRACE-FO 1": 0.0,
+  "2021-2024 SWARM A": 1.0,
+  "2021-2024 SWARM B": 1.0,
+  "2021-2024 SWARM C": 1.0,
+  "phase_1 training": 0.18
+ },
+ "state_consistency": [
+  {
+   "set": "2014-2020 SWARM B",
+   "sat": "Swarm-B",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": -0.0,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2014-2020 SWARM C",
+   "sat": "Swarm-C",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": 0.02,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2018-2020 GRACE-FO 1",
+   "sat": "GRACE-FO1",
+   "lat_ok": 0.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": -11.68,
+   "alt_ok": 0.31
+  },
+  {
+   "set": "2020 SWARM A",
+   "sat": "Swarm-A",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": 0.01,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2021-2024 GRACE-FO 1",
+   "sat": "GRACE-FO1",
+   "lat_ok": 1.0,
+   "lon_ok": 0.95,
+   "alt_diff_med_km": 0.05,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2021-2024 SWARM A",
+   "sat": "Swarm-A",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": -0.03,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2021-2024 SWARM B",
+   "sat": "Swarm-B",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": -0.01,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "2021-2024 SWARM C",
+   "sat": "Swarm-C",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": -0.02,
+   "alt_ok": 1.0
+  },
+  {
+   "set": "phase_1 training",
+   "sat": "CHAMP",
+   "lat_ok": 0.01,
+   "lon_ok": 0.14,
+   "alt_diff_med_km": -24.89,
+   "alt_ok": 0.05
+  },
+  {
+   "set": "phase_1 training",
+   "sat": "GRACE-1",
+   "lat_ok": 0.0,
+   "lon_ok": 0.06,
+   "alt_diff_med_km": -8.42,
+   "alt_ok": 0.21
+  },
+  {
+   "set": "phase_1 training",
+   "sat": "GRACE-2",
+   "lat_ok": 0.0,
+   "lon_ok": 0.0,
+   "alt_diff_med_km": -10.54,
+   "alt_ok": 0.19
+  },
+  {
+   "set": "phase_1 training",
+   "sat": "GRACE-FO1",
+   "lat_ok": 0.0,
+   "lon_ok": 0.02,
+   "alt_diff_med_km": -11.92,
+   "alt_ok": 0.32
+  },
+  {
+   "set": "phase_1 training",
+   "sat": "Swarm-A",
+   "lat_ok": 1.0,
+   "lon_ok": 0.03,
+   "alt_diff_med_km": 0.01,
+   "alt_ok": 1.0
+  }
+ ],
+ "msis_one_sample": {
+  "file_id": 7558,
+  "ratio_median": 0.5664039164737935,
+  "ratio_min": 0.4413580002587399,
+  "ratio_max": 0.8041687897316306
+ },
+ "msis_batch_ratio_by_sat": {
+  "CHAMP": 0.842,
+  "GRACE-1": 0.87,
+  "GRACE-2": 0.938,
+  "GRACE-FO1": 0.75,
+  "Swarm-A": 0.474,
+  "Swarm-B": 0.471,
+  "Swarm-C": 0.375
+ },
+ "pymsis_version": "0.13.0"
+}
