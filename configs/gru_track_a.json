@@ -1,0 +1,31 @@
+{
+  "seed": 480,
+  "track": "A",
+  "drop_same_day_swarm_a": false,
+  "omni_columns": [
+    "Kp",
+    "ap_index_nT",
+    "Dst_index_nT",
+    "f10.7_index",
+    "BZ_nT_GSM",
+    "SW_Plasma_Speed_km_s"
+  ],
+  "window_hours": 336,
+  "f107_trail_hours": 1944,
+  "encoder_hidden": 64,
+  "encoder_layers": 1,
+  "decoder_hidden": 64,
+  "decoder_layers": 1,
+  "dropout": 0.1,
+  "static_hidden": 32,
+  "batch_size": 32,
+  "lr": 0.0005,
+  "weight_decay": 0.0001,
+  "max_epochs": 30,
+  "patience": 6,
+  "valid_file_fraction": 0.1,
+  "ps_weights": true,
+  "grad_clip": 1.0,
+  "use_rho_t0": false,
+  "num_workers": 0
+}
