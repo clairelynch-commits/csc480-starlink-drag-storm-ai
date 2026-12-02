@@ -59,11 +59,15 @@ SDI_VALUE_COLS = ["sdi", "sdi_raw"]
 BANNED_DENSITY = {"persist_log_resid", "log_rho_t0", "rho_t0", "rho_obs", "y_log_resid"}
 
 
-def sdi_feature_names(windows_hours: list[int] | None = None) -> list[str]:
-    windows_hours = list(windows_hours or [24, 72])
+def sdi_feature_names(windows_hours: list[int] | None = None,
+                      lag_hours: list[int] | None = None) -> list[str]:
+    windows_hours = list(windows_hours if windows_hours is not None else [24, 72])
+    lag_hours = list(lag_hours if lag_hours is not None else [12, 24, 48])
     names = ["sdi", "sdi_raw", "sdi_minus_quiet"]
     for w in windows_hours:
         names.extend([f"sdi_mean{int(w)}h", f"sdi_max{int(w)}h"])
+    for lag in lag_hours:
+        names.append(f"sdi_lag{int(lag)}h")
     return names
 
 
@@ -106,6 +110,27 @@ def lookup_sdi_at_t0(sdi_feat: pd.DataFrame, t0: pd.Series) -> pd.DataFrame:
         raise RuntimeError(f"forecast-validity violation: {int(late.sum())} SDI bins after t0")
     out = joined.sort_values("_i").drop(columns=["_i", "t0"]).reset_index(drop=True)
     return out
+
+
+# Diagnosis (sdi_diagnose): SDI lags Kp by ~2 days; lag-12/24/48 h slightly
+# raise residual partial correlation. MSIS altitude scaling, a 3-day slope,
+# and loosening the maneuver mask were not supported.
+def add_sdi_lags(sdi_feat: pd.DataFrame, t0: pd.Series,
+                 lag_hours: list[int] | None = None, col: str = "sdi") -> pd.DataFrame:
+    """SDI at t0 - lag, using only bins whose end is <= t0 - lag (hence <= t0)."""
+    lag_hours = list(lag_hours if lag_hours is not None else [12, 24, 48])
+    feat = sdi_feat[["t", col]].sort_values("t")
+    left0 = pd.DataFrame({"t0": pd.to_datetime(t0.to_numpy()), "_i": np.arange(len(t0))}).sort_values("t0")
+    pieces = []
+    for lag in lag_hours:
+        left = left0.copy()
+        left["key"] = left["t0"] - pd.Timedelta(hours=int(lag))
+        joined = pd.merge_asof(left, feat, left_on="key", right_on="t", direction="backward")
+        late = joined["t"].notna() & (joined["t"] > joined["key"])
+        if late.any():
+            raise RuntimeError(f"forecast-validity violation: sdi_lag{int(lag)}h used a bin after t0-{int(lag)}h")
+        pieces.append(joined.sort_values("_i")[col].rename(f"sdi_lag{int(lag)}h").reset_index(drop=True))
+    return pd.concat(pieces, axis=1)
 
 
 def attach_sdi(frame: pd.DataFrame, t0_by_file: pd.Series, sdi_at: pd.DataFrame,
@@ -258,7 +283,8 @@ def _importance_rows(booster: lgb.Booster, features: list[str], tag: str,
 
 def run_experiment(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PATH,
                    out_path: Path = OUT_PATH, imp_path: Path = IMP_PATH,
-                   n_boot: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+                   n_boot: int | None = None,
+                   reuse_nosdi: bool = False) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     cfg = load_config(config_path)
     seeds = [int(s) for s in cfg.get("seeds", [cfg.get("seed", 480)])]
     # Ablation uses no residual-decay blend so alpha_end cannot confound SDI.
@@ -270,7 +296,8 @@ def run_experiment(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PAT
               pd.Timestamp(cfg.get("gannon_end", GANNON[1])))
     n_boot = int(n_boot if n_boot is not None else cfg.get("bootstrap_n", 1000))
     sdi_windows = list(cfg.get("sdi_windows_hours", [24, 72]))
-    sdi_names = sdi_feature_names(sdi_windows)
+    lag_hours = list(cfg.get("sdi_lag_hours", [12, 24, 48]))
+    sdi_names = sdi_feature_names(sdi_windows, lag_hours=lag_hours)
 
     print("loading index, MSIS cache, OMNI2, SDI ...", flush=True)
     idx = build_index()
@@ -316,6 +343,9 @@ def run_experiment(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PAT
         sdi_at = lookup_sdi_at_t0(sdi_feat, t0_series)
         if sdi_at["t"].notna().any() and (pd.to_datetime(sdi_at["t"]) > pd.to_datetime(t0_series).to_numpy()).any():
             raise RuntimeError("post-attachment SDI leakage")
+        lag_hours = list(cfg.get("sdi_lag_hours", [12, 24, 48]))
+        sdi_at = pd.concat([sdi_at.reset_index(drop=True),
+                            add_sdi_lags(sdi_feat, t0_series, lag_hours=lag_hours)], axis=1)
         n_sdi = int(sdi_at["sdi"].notna().sum())
         print(f"  finite last-bin SDI: {n_sdi}/{len(sdi_at)} "
               f"(train/test looked up together; NaN before SDI start is expected)", flush=True)
@@ -358,8 +388,12 @@ def run_experiment(config_path: Path = CONFIG_PATH, cache_path: Path = CACHE_PAT
                 run_cfg = dict(cfg)
                 run_cfg["seed"] = seed
                 model_path = MODEL_DIR / f"{tag}.txt"
-                booster = train_model(frame, features, fit_ids, valid_ids, run_cfg,
-                                      model_path=model_path)
+                if reuse_nosdi and (not use_sdi) and model_path.exists():
+                    print(f"  reusing no-SDI booster {model_path.name}", flush=True)
+                    booster = lgb.Booster(model_file=str(model_path))
+                else:
+                    booster = train_model(frame, features, fit_ids, valid_ids, run_cfg,
+                                          model_path=model_path)
                 imp_rows.append(_importance_rows(booster, features, tag, sdi_names))
                 if use_sdi:
                     sdi_imp = (pd.concat(imp_rows[-1:]) if False else imp_rows[-1])
@@ -496,9 +530,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, default=OUT_PATH)
     p.add_argument("--importance", type=Path, default=IMP_PATH)
     p.add_argument("--bootstrap-n", type=int, default=None)
+    p.add_argument("--reuse-nosdi", action="store_true",
+                   help="Reload existing no-SDI boosters; only retrain with-SDI models.")
     args = p.parse_args(argv)
     run_experiment(config_path=args.config, cache_path=args.cache, out_path=args.out,
-                   imp_path=args.importance, n_boot=args.bootstrap_n)
+                   imp_path=args.importance, n_boot=args.bootstrap_n,
+                   reuse_nosdi=args.reuse_nosdi)
 
 
 if __name__ == "__main__":

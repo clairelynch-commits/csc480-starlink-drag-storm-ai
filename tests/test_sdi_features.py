@@ -8,6 +8,7 @@ import pandas as pd
 
 from src.eval.official_metric import propagation_score
 from src.models.lgbm_track_b import (
+    add_sdi_lags,
     build_sdi_feature_frame,
     lookup_sdi_at_t0,
     paired_ps_bootstrap,
@@ -30,9 +31,13 @@ def _sdi_grid():
 class SdiLookupTests(unittest.TestCase):
     def test_feature_names_match_builder(self):
         feat = build_sdi_feature_frame(_sdi_grid(), windows_hours=[24, 72])
-        names = sdi_feature_names([24, 72])
-        self.assertTrue(set(names).issubset(feat.columns))
+        grid_names = sdi_feature_names([24, 72], lag_hours=[])
+        self.assertTrue(set(grid_names).issubset(feat.columns))
         self.assertIn("t", feat.columns)
+        # lag features are attached at t0 lookup, not on the 12 h grid
+        lag_only = set(sdi_feature_names([24, 72])) - set(feat.columns)
+        self.assertTrue(lag_only)
+        self.assertTrue(all(n.startswith("sdi_lag") for n in lag_only))
 
     def test_future_spike_does_not_change_t0_features(self):
         base = _sdi_grid()
@@ -40,11 +45,15 @@ class SdiLookupTests(unittest.TestCase):
         t0 = pd.Timestamp("2024-05-05 00:00:00")
         spiked.loc[spiked["t"] > t0, "sdi"] = 50.0
         spiked.loc[spiked["t"] > t0, "sdi_raw"] = 50.0
-        a = lookup_sdi_at_t0(build_sdi_feature_frame(base), pd.Series([t0]))
-        b = lookup_sdi_at_t0(build_sdi_feature_frame(spiked), pd.Series([t0]))
-        cols = sdi_feature_names([24, 72])
+        fa, fb = build_sdi_feature_frame(base), build_sdi_feature_frame(spiked)
+        a = lookup_sdi_at_t0(fa, pd.Series([t0]))
+        b = lookup_sdi_at_t0(fb, pd.Series([t0]))
+        cols = sdi_feature_names([24, 72], lag_hours=[])
         pd.testing.assert_frame_equal(a[cols], b[cols], check_exact=False, rtol=0, atol=1e-12)
         self.assertEqual(pd.Timestamp(a["t"].iloc[0]), t0)
+        la = add_sdi_lags(fa, pd.Series([t0]))
+        lb = add_sdi_lags(fb, pd.Series([t0]))
+        pd.testing.assert_frame_equal(la, lb, check_exact=False, rtol=0, atol=1e-12)
 
     def test_mid_bin_t0_uses_previous_bin_end(self):
         feat = build_sdi_feature_frame(_sdi_grid())
@@ -71,6 +80,21 @@ class SdiLookupTests(unittest.TestCase):
         feat = build_sdi_feature_frame(df, quiet_days=27, quiet_kp=4.0)
         last = feat.iloc[-1]
         self.assertAlmostEqual(float(last["sdi"] - last["sdi_minus_quiet"]), 1.0, places=6)
+
+    def test_lag_features_do_not_use_bins_after_t0_minus_lag(self):
+        base = _sdi_grid()
+        t0 = pd.Timestamp("2024-05-06 00:00:00")
+        # spike only in the 12 h after t0-12h (i.e. at t0 itself) must not enter lag12
+        spiked = base.copy()
+        spiked.loc[spiked["t"] == t0, "sdi"] = 99.0
+        feat = build_sdi_feature_frame(spiked)
+        lags = add_sdi_lags(feat, pd.Series([t0]), lag_hours=[12, 24])
+        self.assertLess(float(lags["sdi_lag12h"].iloc[0]), 50.0)
+        # a spike exactly at t0-12h is allowed in lag12
+        spiked2 = base.copy()
+        spiked2.loc[spiked2["t"] == t0 - pd.Timedelta(hours=12), "sdi"] = 8.0
+        lags2 = add_sdi_lags(build_sdi_feature_frame(spiked2), pd.Series([t0]), lag_hours=[12])
+        self.assertAlmostEqual(float(lags2["sdi_lag12h"].iloc[0]), 8.0, places=6)
 
 
 class BootstrapTests(unittest.TestCase):
