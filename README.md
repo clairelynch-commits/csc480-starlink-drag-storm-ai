@@ -36,6 +36,7 @@ python -m src.data.splits                   # Track A/B counts
 python -m src.physics.msis_prior --full --workers 6   # forecast-valid MSIS cache
 python -m src.eval.score_baselines          # MSIS and diagnostic persistence
 python -m src.models.lgbm_track_a           # legal LightGBM, Track A
+python -m src.models.gru_track_a            # legal GRU, Track A
 python -m src.starlink.fetch_tles --download  # Space-Track history (needs .env)
 python -m src.starlink.sdi                  # build the drag index
 python -m src.starlink.sdi_diagnose         # why SDI did or did not help
@@ -58,13 +59,13 @@ Caches and scores write to `data/interim/msis_prior.parquet`, `data/interim/sdi.
 | `src/data/` | Loaders, cleaning, Track A/B splits |
 | `src/physics/msis_prior.py` | MSIS prior with F10.7 and ap frozen at t0 (no centered 81-day window) |
 | `src/eval/` | Official PS and baseline scoring |
-| `src/models/` | LightGBM Track A and Track B; GRU Track A is in progress |
+| `src/models/` | LightGBM Track A and Track B; GRU Track A |
 | `src/starlink/` | TLE fetch, SDI, diagnosis |
 | `configs/` | Model configs |
 | `tests/` | Forecast-validity and metric unit tests |
 | `results/` | Published scores |
 | `reports/` | Numbers, findings, meeting notes, figures |
-| `scripts/` | Optional CS CRC Slurm job (uncommitted until the GRU lands) |
+| `scripts/` | CS CRC Slurm script for a multi-seed GRU (not run yet) |
 | `docs/` | Upstream STORM-AI installation, dataset, submission, and baseline docs |
 | `data/` | Local dataset and caches (not in git) |
 
@@ -72,12 +73,13 @@ Caches and scores write to `data/interim/msis_prior.parquet`, `data/interim/sdi.
 
 Numbers below are from `results/baselines.csv`, `results/track_b_sdi.csv`, and `reports/data_numbers.json`.
 
-**Track A, legal inputs only** (seed 480). LightGBM predicts the log residual relative to MSIS, with training rows weighted on the official early-lead schedule. Observed density is not a feature.
+**Track A, legal inputs only** (seed 480). LightGBM and the GRU predict the log residual relative to MSIS, with training weighted on the official early-lead schedule. Observed density is not a feature. The GRU result is one seed; it is not a multi-seed mean.
 
 | Model | All 1,810 | 2024 (n=463) | Storms, Kp ≥ 5 (n=366) |
 |---|---:|---:|---:|
 | MSIS (official baseline) | 0.000 | 0.000 | 0.000 |
-| LightGBM | **0.673** | **0.634** | **0.626** |
+| LightGBM | 0.6734 | 0.6344 | 0.6260 |
+| GRU (seed 480 only) | **0.7223** | **0.7151** | **0.6713** |
 | Persistence of observed density (not a legal input; reference only) | 0.773 | 0.796 | 0.759 |
 
 **Leakage.** 1,347 / 1,810 official test samples overlap training in time. Headline a 2024-only number alongside the official all-test score.
@@ -95,7 +97,7 @@ SDI features take 0.68% of total LightGBM gain. After controlling for OMNI2, the
 
 ## Status (2 December 2026)
 
-Data, cleaning, MSIS cache, splits, metric fix, legal LightGBM, SDI, diagnosis, and the Track B ablation are committed. The 32 committed unit tests pass, including checks that no input after t0 is used. A Track A GRU is built and its 12 unit tests pass but are not yet committed. A first training run produced NaNs; a Mac run is now in progress and has been numerically stable through early epochs. There is no valid test PS yet. A Slurm script for the CS CRC cluster exists; cluster access has not been tested and will not be used until approved.
+Data, cleaning, MSIS cache, splits, metric fix, legal LightGBM, SDI, diagnosis, the Track B ablation, and a legal Track A GRU are committed. 44 unit tests pass, including checks that no input after t0 is used. On seed 480, the GRU scores PS 0.7223 / 0.7151 / 0.6713 (all / 2024 / Kp ≥ 5) against LightGBM 0.6734 / 0.6344 / 0.6260; that comparison is a single seed. A 5-seed GRU run on the CS CRC cluster is the next step after a go-ahead. It still needs tested SSH, a partition and gres, a data copy (`msis_prior.parquet`, `omni2_timeline`, dataset files; no `.env`), a seed loop or Slurm array, and a conda env. Five seeds take about 3 hours on the Mac.
 
 ## Upstream STORM-AI devkit
 
