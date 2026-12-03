@@ -40,25 +40,43 @@ This is a status report, not a conclusion: it closes with what TLEs cannot resol
 \end{abstract}
 
 
-\section{Problem and hypothesis}
+\section{Problem and hypothesis}\label{sec:hyp}
 Atmospheric drag dominates orbit-prediction error in low Earth orbit and is hardest to predict during geomagnetic storms, when thermospheric density can rise several-fold within hours.
 The STORM-AI challenge \citep{sanchezhurtado2026stormai,stormai_dataset} asks for 72 hours of orbit-mean density at 10-minute cadence (432 values), given a satellite's state at forecast time $t_0$ and 60 days of OMNI2 solar-wind and geomagnetic indices \citep{king2005omni}.
 Skill is the Propagation Score, a lead-time-weighted mean of $1-\mathrm{RMSE}_\text{model}/\mathrm{RMSE}_\text{MSIS}$: $\mathrm{PS}=0$ matches the NRLMSIS 2.0 empirical model (MSIS) \citep{emmert2021nrlmsis} and $\mathrm{PS}=1$ is perfect.
 
-\textbf{Hypothesis.} Starlink satellites near 550\,km (150 in my TLE set) form a distributed drag sensor.
-A constellation-wide decay index computed only from TLEs published before $t_0$ should carry information on the current thermosphere that OMNI2 does not, and should raise PS, especially in storms.
-The test is strict: the index must be causal (TLE epoch $\le$ bin time $\le t_0$), and any gain must survive five seeds on a period no model saw.
+\textbf{Hypothesis.} The signal I want is the thermosphere's current density excess at Starlink altitude, measured by the satellites themselves.
+Drag lowers a satellite's semi-major axis at a rate proportional to the local air density, so a satellite's decay rate above its own quiet decay is an in-situ reading of how much denser the air is than usual at about 547\,km (the altitude of the Starlink shell, Section~\ref{sec:data}).
+The median of that excess over many satellites is the Starlink Drag Index (SDI), and it uses only TLEs published before the forecast time $t_0$.
 
-\section{Data, models, and results}
+\emph{Why it should exist.} MSIS plus OMNI2 estimate density from proxies of heating (F10.7, Kp, ap, Dst, solar wind), not from a density measurement; the quantity my models predict, $\log(\rho/\rho_\text{MSIS})$, is what those proxies miss.
+Satellites at the same altitude respond to the real density, so their average decay should contain part of that miss.
+
+\emph{How it would help.} PS weights early lead times: 63\% of the total weight lies in the first 6\,h and 86\% in the first 12\,h (weights fall exponentially to $10^{-5}$ at 72\,h).
+In storms the MSIS error is also early: it peaks at the Kp peak and is gone within about a day (Section~\ref{sec:fail}).
+The SDI would therefore help if, at $t_0$, it already shows a density excess that the OMNI2 values at $t_0$ do not imply, within that first half day.
+Two things must hold: the index must carry information beyond OMNI2, and it must respond in time.
+
+\emph{The test}, as run: (i)~causality: every value uses only TLEs with epoch $\le$ bin time $\le t_0$, checked by unit tests; (ii)~timing: whether the storm-mean response over 27 storms peaks within the 12\,h in which the error lives; (iii)~information: the partial correlation of the SDI at $t_0$ with the early density residual (first 6\,h) given six OMNI2 values at $t_0$, with a calendar-week bootstrap interval; (iv)~skill: Track B LightGBM with versus without the SDI, as $\Delta$PS on all test samples, 2024, Kp$\geq$5 and the Gannon week, over five seeds (480--484).
+Seeds are independent LightGBM random seeds; they measure how much PS moves with no change to the inputs.
+Five is a compromise between run time (25 estimators, two splits, five seeds each) and a usable spread estimate; it is a small sample, so the spreads are rough.
+I call a change a gain only if $\Delta$PS is positive on all five seeds or its mean exceeds the seed-to-seed standard deviation.
+The hypothesis is supported if all of (ii)--(iv) pass and rejected for a given estimator if they fail; a failure of a TLE-based index says that TLEs lack the signal, not that Starlink drag does (Sections~\ref{sec:better} and \ref{sec:proposal}).
+
+\section{Data, models, and results}\label{sec:data}
 \begin{itemize}
 \item \textbf{Density and inputs:} STORM-AI, 14,182 usable samples (CHAMP, GRACE, GRACE-FO, Swarm A/B/C, 2000--2024). OMNI2 fill values detected per column, density placeholders set to missing, targets trimmed to 432 rows, gap-flagged samples dropped from training only.
 \item \textbf{Track A} (official split): train 7,116, test 1,810. \textbf{1,347 of the 1,810 test samples overlap the training period; only the 463 from 2024 are clean}, so I report 2024 separately.
-\item \textbf{Track B} (blocked split for the SDI, which exists only from 2019): train from 2019 on, holding out all of 2024, all Swarm-C, and a 7-day buffer (train 3,349; test 1,070, of which 196 are Kp$\geq$5 and 12 in the Gannon week). Swarm-C flies within kilometres of Swarm-A, so a ``no-leak'' variant also drops Swarm-A training samples on the same day as a Swarm-C test sample.
-\item \textbf{Starlink TLEs} from Space-Track \citep{spacetrack}: 150 satellites in the 530--565\,km shell, November 2019 to December 2024; 492,469 unique epochs after removing 107,777 duplicates; median spacing 9.6\,h.
+\item \textbf{Track B} (blocked split for the SDI, which exists only from 2019): train from 2019 on, holding out all of 2024 (the only period with no training overlap), all Swarm-C, and a 7-day buffer (a round gap longer than the 72\,h target; it equals the original SDI window) between training and test (train 3,349; test 1,070, of which 196 are Kp$\geq$5, the NOAA G1 storm level, and 12 in the Gannon week, 10--17 May 2024). Swarm-C flies within kilometres of Swarm-A, so a ``no-leak'' variant also drops Swarm-A training samples on the same day as a Swarm-C test sample.
+\item \textbf{Starlink TLEs.} Public general-perturbation (GP) element sets, the format behind two-line element sets (TLEs), from Space-Track \citep{spacetrack} (U.S. Space Force, 18th/19th Space Defense Squadron). I use the \texttt{gp\_history} product (every historical element set of an object), not the current catalog, for payloads named STARLINK in the satellite catalog (SATCAT) and launched in 2019--2021: 1,942, of which 1,591 had not decayed by 30 June 2024. The file holds 600,246 rows from 14 November 2019 to 31 December 2024 for 150 satellites; 492,469 remain after dropping 107,777 duplicate reissues of the same (satellite, epoch); median spacing is 9.6\,h per satellite. (977 early rows from 145 of the satellites carry the placeholder name ``TBA - TO BE ASSIGNED'' before the STARLINK name; they are the same objects.)
+\item \textbf{Which 150, and the shell.} I measured the shell instead of assuming it. Across the 1,591 payloads the inclination peaks at 53.05$^\circ$ and the mean altitude at 547.2\,km (January 2022 snapshot); that is the operational shell, nominally 550\,km. Candidates had to have, at both a January 2022 and an April 2024 snapshot (shortly before the two storms studied), inclination within 0.1$^\circ$ of the peak, mean altitude 540--560\,km (about $\pm10$\,km around the peak) and eccentricity $\le0.002$, and to move by at most 5\,km between the snapshots (not raising, deorbiting or failed): 1,271 qualified. I took 150 round-robin across launches, most stable first, from 28 launches, within the 100--200 stable shell satellites that Prof.\ Pacheco advised. All 150 sit at 547.2\,km (to within 0.1\,km) at both snapshots.
+\item \textbf{Altitude band in the index.} The index keeps epochs between 530 and 565\,km: 91.6\% of epochs, with median 547.2\,km (5th--95th percentile 547.1--549.7\,km). Of the epochs outside the band, 99\% are below 530\,km (2019--2021 orbit raising, late-2024 lowering); 2022--2023 are almost entirely inside. Narrowing the band to 540--560 or 545--550\,km changes the original index by correlation $\ge0.999$ (from 2021) and leaves its Gannon amplitude (6.9\,m/day) unchanged, so the edges do no work: the shell is the measured 547\,km altitude, not a round guess.
 \end{itemize}
 LightGBM \citep{ke2017lightgbm} and a gated recurrent unit (GRU) network \citep{cho2014gru} predict the log ratio of density to MSIS from legal inputs only (no observed density), with training weighted by the official lead-time schedule (Fig.~\ref{fig:pipeline}).
 On Track A the GRU (PS 0.722 all, 0.715 on 2024, 0.671 at Kp$\geq$5) leads LightGBM (0.673, 0.634, 0.626; Fig.~\ref{fig:models}); \textbf{both are single runs (seed 480)}, so the gap has no uncertainty yet.
 The competition winner, a LightGBM ensemble, reported a 67.7\% RMSE reduction against MSIS overall and 34.7\% during Gannon \citep{sanchezhurtado2026stormai}; its test set and metric form differ from mine, so the numbers are context, not a comparison.
+
+\textbf{Are 150 satellites enough?} I can test only the 150 I have. The median of $n$ satellites drawn at random from them (200 draws each, from January 2021 when orbit raising is over) correlates with the full-150 original index at 0.85 for $n=25$, 0.93 for 50, 0.96 for 75, 0.98 for 100 and 0.99 for 125 (median over draws; 5th percentile 0.81, 0.92, 0.95, 0.98, 0.99); the pair rate and the $\dot n$ rate follow the same curve (0.97 at $n=100$). The shape of the series is largely settled by 50--100 satellites; the Gannon amplitude is less settled (at $n=100$ the 5th--95th percentile is 6.4--9.1\,m/day against 6.9 for all 150), and it is one storm. A subset renormalizes each satellite's baseline and drops the 20-satellite floor of the full index, so spreads at small $n$ are rough. The 7-day index has a median of 144 usable satellites per bin from 2021 (minimum 49; 147 in the Gannon week), so the floor of 20 (a first-attempt minimum for a median) never binds; it binds in under 1\% of bins for the pair and $\dot n$ rates. The other 1,121 eligible satellites were not downloaded, so I cannot say the same holds for them. More satellites in the same shell would reduce satellite-specific TLE and thrust noise, but not thrust shared by all satellites in a storm or the 9.6\,h spacing, so I do not expect them alone to change the result.
 
 \begin{figure}[t]
 \centering
@@ -91,17 +109,18 @@ The competition winner, a LightGBM ensemble, reported a 67.7\% RMSE reduction ag
 \end{figure}
 
 \section{Testing the SDI: a 7-day OLS slope}
-\textbf{Construction (first attempt).} For satellite $i$ and the 12\,h bin ending at $t$, I fitted an OLS line to unmasked semi-major-axis values $a_{ik}$ with epochs $t_{ik}\in(t-7\,\mathrm{d},\,t]$ and used the negated slope as the decay rate,
+\textbf{Construction (first attempt).} The constants below were round starting choices, not tuned; the next sections test whether they matter. For satellite $i$ and the 12\,h bin ending at $t$ (about the 9.6\,h median TLE spacing, so a satellite usually has a new epoch per bin), I fitted an OLS line to unmasked semi-major-axis values $a_{ik}$ with epochs $t_{ik}\in(t-7\,\mathrm{d},\,t]$ and used the negated slope as the decay rate,
 \begin{equation}
 \hat r_i(t) = -\frac{\sum_k (t_{ik}-\bar t_i)(a_{ik}-\bar a_i)}{\sum_k (t_{ik}-\bar t_i)^2}\quad[\mathrm{m/day}].
 \label{eq:ols}
 \end{equation}
-Epochs were masked as maneuvers when $a$ jumped by more than 0.3\,km (burn), rose by at least 0.05\,km/day, had $B^*\le0$ or a $B^*$ outlier ($>8$ median absolute deviations), or followed a gap under 0.1\,d; the epoch after a burn was also dropped (47\% of epochs in total).
-Each satellite's rate was referenced to its own 27-day trailing median over quiet bins (Kp\,$<4$), $\Delta r_i(t)=\hat r_i(t)-\operatorname{median}_{\text{quiet},(t-27\,\mathrm{d},\,t)}\hat r_i$, and the SDI is the median of $\Delta r_i(t)$ over satellites.
-The quiet flag originally used calendar-day Kp, which can include up to 12\,h after the bin; later estimators use causal 12\,h Kp. The rebuilt 7-day index correlates 0.99 with the original, which is kept unchanged for comparison.
+A 7-day window holds about 17 epochs at that spacing, enough to average the roughly 18\,m scatter of a TLE semi-major axis against a quiet decay near 11\,m/day, and at least four are required; I chose it before measuring how late it responds (Section~\ref{sec:fail}).
+Epochs were masked as maneuvers when $a$ jumped by more than 0.3\,km (a burn: 17 times the 18\,m scatter, and drag only lowers $a$), rose by at least 0.05\,km/day (a sustained rise, about five times the quiet decay), had $B^*\le0$ (non-physical: drag is positive) or a $B^*$ outlier ($>8$ median absolute deviations of the satellite's own values, a robust cut later found to remove storm epochs itself), or followed a gap under 0.1\,d (2.4\,h, over which 18\,m of noise swamps an 11\,m/day rate); the epoch after a burn was also dropped (47\% of epochs in total).
+Each satellite's rate was referenced to its own 27-day trailing median over quiet bins (12\,h maximum Kp\,$<4$, just below the Kp\,$\geq5$ storm level used below), $\Delta r_i(t)=\hat r_i(t)-\operatorname{median}_{\text{quiet},(t-27\,\mathrm{d},\,t)}\hat r_i$, and the SDI is the median of $\Delta r_i(t)$ over satellites (at least 20 satellites per bin). The 27 days are about one month of history, a first-attempt choice.
+The quiet flag originally used calendar-day Kp, which can include up to 12\,h after the bin, a look-ahead of Kp in the baseline (not of TLEs); later estimators use causal 12\,h Kp. The rebuilt 7-day index correlates 0.99 with the original, which is kept unchanged for comparison.
 
-\textbf{Result.} The SDI rose 7.1\,m/day above quiet during Gannon and 4.2\,m/day in February 2022 (Fig.~\ref{fig:timeseries}).
-In a five-seed LightGBM ablation on Track B (seeds 480--484), adding it changed PS by less than the seed-to-seed spread on every subset (Table~\ref{tab:orig}); the Gannon change was negative.
+\textbf{Result.} The SDI rose 7.1\,m/day above quiet during the Gannon week (10--17 May 2024; Kp peaked on 11 May) and 4.2\,m/day in February 2022 (Fig.~\ref{fig:timeseries}).
+In the five-seed LightGBM ablation on Track B (seeds 480--484, as in Section~\ref{sec:hyp}), adding it changed PS by less than the seed-to-seed spread on every subset (Table~\ref{tab:orig}); the Gannon change was negative.
 SDI features took 0.7\% of LightGBM split gain.
 
 \begin{table}[h]
@@ -117,14 +136,14 @@ SDI features took 0.7\% of LightGBM split gain.
 \label{fig:timeseries}
 \end{figure}
 
-\section{Failure modes}
+\section{Failure modes}\label{sec:fail}
 \textbf{The window lags and attenuates.} Eq.~\eqref{eq:ols} assumes a constant rate over seven days. For a step of size $\Delta$ in $a$ at fractional position $s\in[0,1]$ of a window of length $W$ (uniform sampling), the fitted slope is
 \begin{equation}
 \hat r = 6\,\Delta\, s(1-s)/W,
 \end{equation}
 largest when the step sits mid-window, about $W/2=3.5$ days after it happened.
-A synthetic storm with a known rate (150 satellites, realistic epoch spacing, 18\,m TLE noise, a $+40$\,m/day excess rate with a 6\,h rise and 1-day decay) shows the consequence (Fig.~\ref{fig:window}): the 7-day OLS recovers 23\% of the peak and peaks 105\,h after onset.
-In real data the 7-day SDI correlates best with daily maximum Kp two days \emph{later} ($r=0.16$ vs 0.09 at lag 0), and its storm-averaged response over 27 storms (Kp\,$\geq6$, 2020--2024) peaks 24\,h after the Kp peak (Fig.~\ref{fig:lag}).
+A synthetic storm with a known rate (150 satellites, epochs 6--14\,h apart, 18\,m TLE noise measured from clean shell TLEs, and an assumed $+40$\,m/day excess rate with a 6\,h rise and 1-day decay, not fitted to data) shows the consequence (Fig.~\ref{fig:window}): the 7-day OLS recovers 23\% of the peak and peaks 105\,h after onset.
+In real data the 7-day SDI correlates best with daily maximum Kp two days \emph{later} ($r=0.16$ vs 0.09 at lag 0), and its storm-averaged response over 27 storms (Kp\,$\geq6$ peaks, NOAA G2 or stronger, at least 7 days apart so responses do not overlap, within the SDI span 2020--2024; 27 is what these cuts give) peaks 24\,h after the Kp peak (Fig.~\ref{fig:lag}).
 The density error it should explain is short: the observed log ratio to MSIS averages $+0.31$ at the Kp peak and $+0.29$ twelve hours later, is near zero by $+24$\,h, and turns negative ($-0.19$ to $-0.24$) from $+36$ to $+84$\,h.
 The index arrives after the error is gone.
 Shifting it back two days would raise the correlation but is impossible at forecast time, because it would use TLEs after $t_0$.
@@ -153,10 +172,10 @@ TLEs carry no thrust information, so no mask can separate drag from compensation
 \label{fig:maneuver}
 \end{figure}
 
-\textbf{Ruled out.} TLEs do not arrive more slowly in storms (median age 0.51\,d at Kp$\geq$5 vs 0.58\,d quiet). The altitude gap is real (most test samples are Swarm-C at a median 456\,km, where MSIS density is $3.85\times$ that at 547\,km), but scaling the SDI by that ratio made the partial correlation worse ($-0.026$). A 3-day slope was noisier and lagged more (best lag $+5$ days, where the correlation is likely driven by the post-storm thrust rebound). The unmasked index correlated worse with Kp (0.03 vs 0.09).
+\textbf{Ruled out.} TLEs do not arrive more slowly in storms (median age 0.51\,d at Kp$\geq$5 vs 0.58\,d quiet). The altitude gap is real (most test samples are Swarm-C at a median 456\,km; MSIS density at 460\,km is a median $3.85\times$ that at 547\,km), but scaling the SDI by that ratio made the partial correlation worse ($-0.026$). A 3-day slope was noisier and lagged more (best lag $+5$ days, where the correlation is likely driven by the post-storm thrust rebound). The unmasked index correlated worse with Kp (0.03 vs 0.09).
 
 \section{Why the SDI is redundant with OMNI2}
-The partial correlation of the 7-day SDI with the early density residual (median log ratio to MSIS over the first 6\,h), controlling for the six OMNI2 values at $t_0$, is $+0.014$ over all Track B samples ($n=3{,}010$; 95\% interval $[-0.04,+0.06]$ from a bootstrap over calendar weeks) and $-0.056$ on test.
+The partial correlation of the 7-day SDI with the early density residual (median log ratio to MSIS over the first 6\,h, which carry 63\% of the PS weight), controlling for the six OMNI2 values at $t_0$, is $+0.014$ over all Track B samples ($n=3{,}010$; 95\% interval $[-0.04,+0.06]$ from a bootstrap over calendar weeks) and $-0.056$ on test.
 On storm samples it is larger, $+0.150$ $[+0.03,+0.26]$, yet that did not turn into PS gain (Table~\ref{tab:orig}).
 Lagged SDI features (12/24/48\,h) reach partial correlations of at most $+0.05$.
 The physical reason is the timing above: OMNI2 at $t_0$ (Kp, ap, Dst and the solar wind) already reports the storm in near real time, while a TLE-based rate can only report it after enough epochs have accumulated the extra decay, by which point the density error has passed.
@@ -164,17 +183,17 @@ Whatever the SDI adds is either already in OMNI2 or arrives too late to matter f
 
 \section{Pivot: better estimators, one at a time}\label{sec:est}
 If the failure were only the estimator, a faster, better-conditioned fit should recover the storm signal earlier and pass the same tests.
-Each trial below targets one weakness; all are causal (unit tests check that changing any later TLE leaves earlier values unchanged) and share the quiet normalization and constellation median.
+Each trial below targets one weakness, and its constants are starting choices, not tuned to the test period (stated per trial); all are causal (unit tests check that changing any later TLE leaves earlier values unchanged) and share the quiet normalization and constellation median.
 \begin{enumerate}[label=\arabic*.]
-\item \textbf{Shorter and weighted windows} (less lag): OLS over 3 days; exponentially weighted least squares (EW-LS) with weights $2^{-(t-t_k)/h}$, half-life $h=1$ or 2 days.
+\item \textbf{Shorter and weighted windows} (less lag): OLS over 3 days; exponentially weighted least squares (EW-LS) with weights $2^{-(t-t_k)/h}$, half-life $h=1$ or 2 days (window $4h$, where the weight has fallen to 6\%); the 1-, 2- and 3-day scales are round fractions of the 7-day window chosen to span the lag--noise trade-off, not tuned.
 \item \textbf{Changepoint and curvature} (a rate that changes inside the window): a hinge model $a(t)=\beta_0+\beta_1 t+\beta_2(t-\tau)_+$ with one break chosen by the Bayesian information criterion (BIC), reporting the post-break slope; a local quadratic, reporting the end-of-window slope.
-\item \textbf{Kalman filters} (a rate that evolves, with explicit noise) \citep{kalman1960,harvey1989}: per satellite, a local linear trend in $(a,\dot a)$ on irregular epochs with process noise $Q=q\left[\begin{smallmatrix}\Delta t^3/3 & \Delta t^2/2\\ \Delta t^2/2 & \Delta t\end{smallmatrix}\right]$, a $5\sigma$ innovation gate, and either masking or inflating the level variance at a flagged maneuver (``inflate'': a burn resets the level instead of discarding the epoch); filtered states only. $(q,r)$ were tuned by innovation likelihood on 2020--2022 TLEs without density targets; I also ran fixed $q\in\{10^{-5},10^{-4},10^{-3}\}$\,km$^2$/day$^3$ and a version with acceleration.
-\item \textbf{Physics rates} (no window): the median of consecutive-TLE rates over the trailing day, and $\dot a=-\tfrac{2}{3}\,a\,\dot n/n$ from the TLE mean-motion derivative $\dot n$, which each TLE fit estimates from its own arc.
+\item \textbf{Kalman filters} (a rate that evolves, with explicit noise) \citep{kalman1960,harvey1989}: per satellite, a local linear trend in $(a,\dot a)$ on irregular epochs with process noise $Q=q\left[\begin{smallmatrix}\Delta t^3/3 & \Delta t^2/2\\ \Delta t^2/2 & \Delta t\end{smallmatrix}\right]$, a $5\sigma$ innovation gate, and either masking or inflating the level variance at a flagged maneuver (``inflate'': a burn resets the level instead of discarding the epoch); filtered states only. $(q,r)$ were tuned by innovation likelihood on 2020--2022 TLEs, before the 2024 test period and without density targets; I also ran fixed $q\in\{10^{-5},10^{-4},10^{-3}\}$\,km$^2$/day$^3$ (three decades spanning slower to faster filters, with $r=(18\,\mathrm{m})^2$, the TLE scatter) and a version with acceleration.
+\item \textbf{Physics rates} (no window): the median of consecutive-TLE rates over the trailing day (long enough to hold two or three pairs at 9.6\,h spacing), and $\dot a=-\tfrac{2}{3}\,a\,\dot n/n$ from the TLE mean-motion derivative $\dot n$, which each TLE fit estimates from its own arc.
 \item \textbf{Constellation filters} (average the noise first): local-level and local-linear-trend Kalman filters on the 12\,h constellation median of pair rates, with per-bin sampling variance from the cross-satellite spread plus a common-mode term, tuned by likelihood.
-\item \textbf{Raw sequence} (let the model learn the filter): the last 14 bin-level median rates as separate LightGBM features.
+\item \textbf{Raw sequence} (let the model learn the filter): the last 14 bin-level median rates (7 days of 12\,h bins, the original window) as separate LightGBM features.
 \item \textbf{No $B^*$ rule}: seven of the above without the $B^*$-outlier mask, after the thrust finding.
 \end{enumerate}
-Each estimator is scored on storm response (Gannon amplitude above quiet), timing (storm-mean half-rise and peak), quiet-time noise (standard deviation over bins with trailing 72\,h Kp\,$<3$), their ratio (SNR), partial correlation given OMNI2, correlation with the Track B no-SDI model's own error, and the Track B five-seed ablation.
+Each estimator is scored on storm response (Gannon amplitude above quiet), timing (storm-mean half-rise and peak), quiet-time noise (standard deviation over bins with trailing 72\,h Kp\,$<3$, stricter than the Kp\,$<4$ baseline so that storm response carried for days by slower estimators does not inflate the noise), their ratio (SNR), partial correlation given OMNI2, correlation with the Track B no-SDI model's own error, and the Track B five-seed ablation.
 
 \begin{figure}[p]
 \centering\includegraphics[width=\linewidth]{fig_gannon_multiples.pdf}
@@ -213,26 +232,27 @@ In storms, the faster estimators have \emph{lower} partial correlations than the
 \subsection*{Forecast ablation}
 \IfFileExists{tables/ablation_text.tex}{Table~\ref{tab:est} (last three columns) and Fig.~\ref{fig:ablation} give the five-seed LightGBM ablation for every estimator, with the no-leak split in the last column of the table. \input{tables/ablation_text.tex}
 
-\textbf{Reading.} No estimator gives a credible gain: none improves PS on all five seeds on any subset, and no positive mean clearly exceeds its seed-to-seed spread. The largest official-split gains (the $\dot n$ rate with and without the $B^*$ rule, 4 of 5 seeds, mean about one SD) are on all samples and 2024, not at Kp$\geq$5 or in the Gannon week, where every estimator lowers PS on average. That pattern fits the slow background-offset lead above better than a storm signal. On the no-leak split the no-SDI model itself varies across seeds (PS 0.713--0.743 on all test samples), and $\Delta$PS seed SDs of 10.6--16.5$\times10^{-3}$ on all test samples hide any difference between estimators.
+\textbf{Reading.} No estimator gives a credible gain: none improves PS on all five seeds on any subset, and the only positive mean above its SD is the $\dot n$ rate without the $B^*$ rule on 2024 ($+2.95\pm2.56\times10^{-3}$, 4 of 5 seeds), a borderline case on a non-storm subset. The largest official-split gains (the $\dot n$ rate with and without the $B^*$ rule, 4 of 5 seeds, mean about one SD) are on all samples and 2024, not at Kp$\geq$5 or in the Gannon week, where every estimator lowers PS on average. That pattern fits the slow background-offset lead above better than a storm signal. On the no-leak split the no-SDI model itself varies across seeds (PS 0.713--0.743 on all test samples), and $\Delta$PS seed SDs of 10.6--16.5$\times10^{-3}$ on all test samples hide any difference between estimators.
 \begin{figure}[t]
 \centering\includegraphics[width=\linewidth]{fig_ablation.pdf}
 \caption{Change in Track B PS from adding each SDI estimator (dot: mean over seeds 480--484; bar: $\pm$1 SD; small dots: seeds) on all test samples, 2024, Kp$\geq$5 and the Gannon week, official split.}
 \label{fig:ablation}
 \end{figure}}{Ablation results pending.}
 
-\section{Why better data is needed}
+\section{Why better data is needed}\label{sec:better}
 The estimator trials point to the data as the binding limit. TLEs are mean-element fits that arrive about every 10\,h per satellite (median spacing 9.6\,h here) and carry no record of thrust: they can only show a storm after it has accumulated in the orbit, and they confuse drag with the operator's response to it.
 The operator knows the planned maneuvers and has its own orbit determination, so its ephemerides can separate thrust from drag.
 With thrust known, the drag acceleration of each satellite can be estimated as a residual against a force model rather than as a slope through noisy mean elements, which is a better-posed problem for the filters above.
+This is a cleaner measurement of the same signal (density excess at Starlink altitude), so it tests the hypothesis; it is not evidence that the hypothesis will hold.
 
-\section{Public data and the proposal}
+\section{Public data and the proposal}\label{sec:proposal}
 SpaceX publishes 72-hour predicted ephemerides for the whole constellation every 8 hours, including planned maneuvers \citep{starlinkephem}, but deletes previous versions after about a day \citep{dyreby2025starlink}; the public research sets cover weeks, not storms \citep{dyreby2025starlink,guo2025spacetrackts}. In order of cost:
 \begin{enumerate}[label=\arabic*.]
 \item \textbf{CelesTrak SupGP archive (first and cheapest).} CelesTrak fits SGP4 elements to each SpaceX ephemeris every 8\,h (data source \texttt{SpaceX-E}), using only the first 8\,h of each file so that maneuvers in that span are included \citep{celestraksupgp,kuciapinski2023supgp}. Its historical archive is requested by form (up to 100 satellites per request); whether it covers Starlink back to 2020 must be confirmed. Pairing each SupGP set with the matching Space-Track TLE would show which TLE changes are thrust, and SupGP epochs are tied to operator orbit determination rather than radar tracking. No request has been submitted yet.
 \item \textbf{Collect the live ephemerides} from now on (8-hourly, about 1,500 satellites as in \citep{dyreby2025starlink}) so that the next storms are covered with maneuver-aware data.
 \item \textbf{Ask SpaceX (possibly through MIT ARCLab) for archived precise ephemerides and maneuver logs} for 2022--2024 storms, at least Gannon and October 2024.
 \end{enumerate}
-\textbf{Success criterion.} With maneuver-corrected decay rates, an index should (i) peak within 12\,h of the Kp peak in the storm-mean response, (ii) have a positive partial correlation with the early density residual given OMNI2 whose interval excludes zero on held-out storms, and (iii) raise Track B storm-subset PS by more than the five-seed spread. If all three hold, the hypothesis holds for operator data; if not, Starlink drag is redundant with OMNI2 for 72-hour forecasting even with good data, which is also worth knowing.
+\textbf{Success criterion.} With maneuver-corrected decay rates, an index should (i) peak within 12\,h of the Kp peak in the storm-mean response (the window in which the density error lives: $+0.29$ at $+12$\,h, near zero by $+24$\,h), (ii) have a positive partial correlation with the early density residual given OMNI2 whose interval excludes zero on held-out storms, and (iii) raise Track B storm-subset PS on all five seeds or by more than the seed-to-seed spread. If all three hold, the hypothesis holds for operator data; if not, Starlink drag is redundant with OMNI2 for 72-hour forecasting even with good data, which is also worth knowing.
 
 \section{Next steps}
 \begin{itemize}
