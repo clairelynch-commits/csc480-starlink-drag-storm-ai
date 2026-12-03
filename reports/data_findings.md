@@ -120,3 +120,15 @@ Storm labels use OMNI2 inside each 72 h target window (labels only, never inputs
 3. Step 5: write `src/data/splits.py` from `trackA_role`/`trackB_role`, adding Swarm-A same-day removal and 7-day buffers.
 4. Fix the devkit metric (`baselines/evaluation.py` line 39) into `src/eval/official_metric.py` and score MSIS and persistence.
 5. Starlink: before building the SDI, test whether thrust can be detected (B*, sustained ȧ ≥ 0, residuals to an MSIS-predicted decay). Try the proposal's fallback too: satellites that are deorbiting or have failed. Then correlate a first SDI series with Swarm's density ratio.
+
+## Update 2026-12-02: storm-time thrust (supersedes "mask rate 47.6% quiet vs 46.9% Kp ≥ 5")
+
+The earlier conclusion that the maneuver mask is not the cause of the SDI null (README and the 2 December meeting notes: masked fraction 0.476 quiet vs 0.469 at Kp ≥ 5, by calendar day) was too coarse. Aligned on the Kp peak of 27 storms (Kp ≥ 6, at least 7 days apart, 2020-02 to 2024-12; `python -m src.starlink.sdi_eval`, `results/sdi_maneuver_superposed.csv`):
+
+- **Masked fraction** about 0.42–0.45 on days −4 to −1, **0.51 on the storm day, 0.61 on day +1, 0.58 on day +2**, then about 0.39.
+- **Thrust flags** (burn or rise) about 0.26 before, **0.43 on day +1**; large burns (> 0.3 km) 0.004 → **0.024** of epochs on day +1.
+- **B\*-outlier rule** flags **19% of epochs on the storm day** vs 5–8% otherwise, so it removes storm epochs themselves. Dropping that rule raises the Gannon response of most estimators, roughly doubling it for several (`*_nb` variants in `results/sdi_estimators_metrics.csv`).
+- **Median decay over all epochs** (masked or not) is **−24 m/day on day +1**: on that day the typical shell satellite is net rising, consistent with operators compensating for drag (Parker & Linares 2024 report thousands of LEO satellites, mostly Starlink, maneuvering en masse after the Gannon storm).
+- Example: NORAD 47165 through Gannon (`reports/figures/fig_maneuver.pdf`); its ~300 m storm-time drop and the following raises are all masked.
+
+Conclusion: thrust is concentrated exactly in storms, and TLEs carry no thrust information, so no TLE mask can separate drag from compensation when it matters. This is one reason for the operator-ephemeris data proposal in `reports/progress_report/`.
