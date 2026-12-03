@@ -119,7 +119,7 @@ All 25 estimators are in the report (Table 2, Fig. 10). No estimator improves PS
 
 **Progress report.** `reports/progress_report/main.tex` (build with `tectonic main.tex`) covers the hypothesis, the 7-day SDI test, its failure modes, redundancy with OMNI2, the estimator trials, and a data proposal starting with the CelesTrak SupGP archive (no request submitted).
 
-## Status (2 December 2026)
+## Status (3 December 2026)
 
 Data, cleaning, MSIS cache, splits, metric fix, legal LightGBM, SDI, diagnosis, the Track B ablation, and a legal Track A GRU are committed. 57 unit tests pass, including checks that no input after t0 is used. On seed 480, the GRU scores PS 0.7223 / 0.7151 / 0.6713 (all / 2024 / Kp ≥ 5) against LightGBM 0.6734 / 0.6344 / 0.6260; that comparison is a single seed. A 5-seed GRU run on the CS CRC cluster is the next step after a go-ahead. It still needs tested SSH, a partition and gres, a data copy (`msis_prior.parquet`, `omni2_timeline`, dataset files; no `.env`), a seed loop or Slurm array, and a conda env. Five seeds take about 3 hours on the Mac.
 
