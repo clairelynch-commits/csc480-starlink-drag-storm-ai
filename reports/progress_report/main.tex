@@ -45,23 +45,23 @@ Atmospheric drag dominates orbit-prediction error in low Earth orbit and is hard
 The STORM-AI challenge \citep{sanchezhurtado2026stormai,stormai_dataset} asks for 72 hours of orbit-mean density at 10-minute cadence (432 values), given a satellite's state at forecast time $t_0$ and 60 days of OMNI2 solar-wind and geomagnetic indices \citep{king2005omni}.
 Skill is the Propagation Score, a lead-time-weighted mean of $1-\mathrm{RMSE}_\text{model}/\mathrm{RMSE}_\text{MSIS}$: $\mathrm{PS}=0$ matches the NRLMSIS 2.0 empirical model (MSIS) \citep{emmert2021nrlmsis} and $\mathrm{PS}=1$ is perfect.
 
-\textbf{Hypothesis.} The signal I want is the thermosphere's current density excess at Starlink altitude, measured by the satellites themselves.
-Drag lowers a satellite's semi-major axis at a rate proportional to the local air density, so a satellite's decay rate above its own quiet decay is an in-situ reading of how much denser the air is than usual at about 547\,km (the altitude of the Starlink shell, Section~\ref{sec:data}).
-The median of that excess over many satellites is the Starlink Drag Index (SDI), and it uses only TLEs published before the forecast time $t_0$.
+\textbf{Hypothesis.} I hypothesize that quiet-normalized orbital decay of operational Starlink satellites is an in-situ measurement of the thermospheric density anomaly at their altitude; that at forecast time $t_0$ this measurement contains information about $\log(\rho/\rho_\text{MSIS})$ that the OMNI2 indices at $t_0$ do not already determine; and that adding it to a model that already has the satellite state and OMNI2 improves 72-hour density forecasts.
+That improvement should be concentrated where both the Propagation Score and the storm-time MSIS error are concentrated: the first half day after $t_0$, and geomagnetic storms.
 
-\emph{Why it should exist.} MSIS plus OMNI2 estimate density from proxies of heating (F10.7, Kp, ap, Dst, solar wind), not from a density measurement; the quantity my models predict, $\log(\rho/\rho_\text{MSIS})$, is what those proxies miss.
-Satellites at the same altitude respond to the real density, so their average decay should contain part of that miss.
+\emph{Mechanism.} For a satellite with a stable ballistic coefficient, drag lowers the semi-major axis at a rate proportional to local mass density, so decay above the satellite's own quiet-time decay is the density excess at its altitude.
+In the operational Starlink shell that altitude is 547\,km (Section~\ref{sec:data}).
+The Starlink Drag Index (SDI) is the median of that excess over satellites in the shell: the median suppresses satellite-specific variation and retains the common atmospheric signal.
+At $t_0$ the index uses only orbit information already available.
 
-\emph{How it would help.} PS weights early lead times: 63\% of the total weight lies in the first 6\,h and 86\% in the first 12\,h (weights fall exponentially to $10^{-5}$ at 72\,h).
+\emph{Why it is not already in OMNI2.} MSIS, and models trained on top of it, are driven by proxies of solar and geomagnetic heating (F10.7, Kp, ap, Dst, solar wind), not by a density measurement.
+The predictand $\log(\rho/\rho_\text{MSIS})$ is the density variation those proxies do not explain.
+Satellites at the same altitude respond to the density itself, so their median decay should contain part of that variation.
+
+\emph{Why it would change the score.} PS weights early lead times: 63\% of the total weight lies in the first 6\,h and 86\% in the first 12\,h (weights fall exponentially to $10^{-5}$ at 72\,h).
 In storms the MSIS error is also early: it peaks at the Kp peak and is gone within about a day (Section~\ref{sec:fail}).
-The SDI would therefore help if, at $t_0$, it already shows a density excess that the OMNI2 values at $t_0$ do not imply, within that first half day.
-Two things must hold: the index must carry information beyond OMNI2, and it must respond in time.
-
-\emph{The test}, as run: (i)~causality: every value uses only TLEs with epoch $\le$ bin time $\le t_0$, checked by unit tests; (ii)~timing: whether the storm-mean response over 27 storms peaks within the 12\,h in which the error lives; (iii)~information: the partial correlation of the SDI at $t_0$ with the early density residual (first 6\,h) given six OMNI2 values at $t_0$, with a calendar-week bootstrap interval; (iv)~skill: Track B LightGBM with versus without the SDI, as $\Delta$PS on all test samples, 2024, Kp$\geq$5 and the Gannon week, over five seeds (480--484).
-Seeds are independent LightGBM random seeds; they measure how much PS moves with no change to the inputs.
-Five is a compromise between run time (25 estimators, two splits, five seeds each) and a usable spread estimate; it is a small sample, so the spreads are rough.
-I call a change a gain only if $\Delta$PS is positive on all five seeds or its mean exceeds the seed-to-seed standard deviation.
-The hypothesis is supported if all of (ii)--(iv) pass and rejected for a given estimator if they fail; a failure of a TLE-based index says that TLEs lack the signal, not that Starlink drag does (Sections~\ref{sec:better} and \ref{sec:proposal}).
+The hypothesis therefore predicts a gain only if, at $t_0$, the index already indicates a density excess that the OMNI2 values at $t_0$ do not imply, inside that first half day.
+That requires three things at once: the index is available at $t_0$, it has already responded, and it carries information beyond OMNI2 that improves the forecast.
+Section~\ref{sec:sdi} tests these requirements.
 
 \section{Data, models, and results}\label{sec:data}
 \begin{itemize}
@@ -108,7 +108,16 @@ The competition winner, a LightGBM ensemble, reported a 67.7\% RMSE reduction ag
 \label{fig:models}
 \end{figure}
 
-\section{Testing the SDI: a 7-day OLS slope}
+\section{Testing the SDI: a 7-day OLS slope}\label{sec:sdi}
+The operational test of the hypothesis in Section~\ref{sec:hyp} is as follows.
+(i)~Causality: every value uses only TLEs with epoch $\le$ bin time $\le t_0$, checked by unit tests.
+(ii)~Timing: the storm-mean response over 27 storms should peak within the 12\,h in which the density error lives.
+(iii)~Information: the partial correlation of the index at $t_0$ with the early density residual (first 6\,h) given six OMNI2 values at $t_0$, with a calendar-week bootstrap interval.
+(iv)~Skill: Track B LightGBM with versus without the index, as $\Delta$PS on all test samples, 2024, Kp$\geq$5 and the Gannon week, over five LightGBM seeds (480--484).
+The seeds are independent random seeds; they measure how much PS moves with no change to the inputs.
+Five is a compromise between run time (25 estimators, two splits, five seeds each) and a usable spread estimate; it is a small sample, so the spreads are rough.
+I call a change a gain only if $\Delta$PS is positive on all five seeds or its mean exceeds the seed-to-seed standard deviation.
+
 \textbf{Construction (first attempt).} The constants below were round starting choices, not tuned; the next sections test whether they matter. For satellite $i$ and the 12\,h bin ending at $t$ (about the 9.6\,h median TLE spacing, so a satellite usually has a new epoch per bin), I fitted an OLS line to unmasked semi-major-axis values $a_{ik}$ with epochs $t_{ik}\in(t-7\,\mathrm{d},\,t]$ and used the negated slope as the decay rate,
 \begin{equation}
 \hat r_i(t) = -\frac{\sum_k (t_{ik}-\bar t_i)(a_{ik}-\bar a_i)}{\sum_k (t_{ik}-\bar t_i)^2}\quad[\mathrm{m/day}].
@@ -120,7 +129,7 @@ Each satellite's rate was referenced to its own 27-day trailing median over quie
 The quiet flag originally used calendar-day Kp, which can include up to 12\,h after the bin, a look-ahead of Kp in the baseline (not of TLEs); later estimators use causal 12\,h Kp. The rebuilt 7-day index correlates 0.99 with the original, which is kept unchanged for comparison.
 
 \textbf{Result.} The SDI rose 7.1\,m/day above quiet during the Gannon week (10--17 May 2024; Kp peaked on 11 May) and 4.2\,m/day in February 2022 (Fig.~\ref{fig:timeseries}).
-In the five-seed LightGBM ablation on Track B (seeds 480--484, as in Section~\ref{sec:hyp}), adding it changed PS by less than the seed-to-seed spread on every subset (Table~\ref{tab:orig}); the Gannon change was negative.
+In the five-seed LightGBM ablation on Track B (seeds 480--484, defined above), adding it changed PS by less than the seed-to-seed spread on every subset (Table~\ref{tab:orig}); the Gannon change was negative.
 SDI features took 0.7\% of LightGBM split gain.
 
 \begin{table}[h]
