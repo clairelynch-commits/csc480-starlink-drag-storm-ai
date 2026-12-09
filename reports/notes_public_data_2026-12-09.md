@@ -94,3 +94,8 @@ None of these provides storm-time Starlink orbits with thrust separated. The onl
 2. Space-Track download of about 83 candidate passive Starlink histories (§4): yes or no.
 3. Optional legal nowcast/offset retrain (§5): probably skip, given the upper bound.
 4. Future work only: a small logger for the live OCM files (planned burns), for example the 150 SDI satellites only, on a machine with disk space. **The Mac has about 0.5 GB free** (`df` at 15:55 MST), which matters for any GRU training or new downloads.
+
+## 7. Precision, added 2026-12-09 16:35 MST (Claire asked whether any option is more precise than the TLEs)
+- Position: yes. SpaceX ephemerides are much more precise than the TLEs: TLE median 3D error 0.99 km at epoch (along-track RMS 4.5 km), while SpaceX release-to-release jumps are a median 143 m, and SupGP fits the SpaceX predictions to about 0.25 km. Ephemerides are also sampled every 60 s instead of about every 9.6 h.
+- Decay (the quantity the index uses): in `data/figshare_sample/tle_vs_eph_decay.csv` (12 satellites, first 48 h, quiet), the scatter of semi-major axis around a linear fit has median 17.8 m for TLE mean SMA and 77.6 m for the 95-min orbit-averaged osculating SMA from the ephemeris. The two decay rates differ by a median 18.8 m/day (20.4 m/day excluding the 3 deorbiting satellites). So higher position precision did not give a cleaner decay estimate in this small quiet-week check; the osculating SMA still varies and the files are stitched predictions. The finer cadence remains a potential timing advantage.
+- Coverage is the binding limit: the precise public data covers only the quiet Figshare week and the present, not Feb 2022 or May 2024.
