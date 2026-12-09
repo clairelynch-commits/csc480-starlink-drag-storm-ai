@@ -99,3 +99,10 @@ None of these provides storm-time Starlink orbits with thrust separated. The onl
 - Position: yes. SpaceX ephemerides are much more precise than the TLEs: TLE median 3D error 0.99 km at epoch (along-track RMS 4.5 km), while SpaceX release-to-release jumps are a median 143 m, and SupGP fits the SpaceX predictions to about 0.25 km. Ephemerides are also sampled every 60 s instead of about every 9.6 h.
 - Decay (the quantity the index uses): in `data/figshare_sample/tle_vs_eph_decay.csv` (12 satellites, first 48 h, quiet), the scatter of semi-major axis around a linear fit has median 17.8 m for TLE mean SMA and 77.6 m for the 95-min orbit-averaged osculating SMA from the ephemeris. The two decay rates differ by a median 18.8 m/day (20.4 m/day excluding the 3 deorbiting satellites). So higher position precision did not give a cleaner decay estimate in this small quiet-week check; the osculating SMA still varies and the files are stitched predictions. The finer cadence remains a potential timing advantage.
 - Coverage is the binding limit: the precise public data covers only the quiet Figshare week and the present, not Feb 2022 or May 2024.
+
+## 8. Does any public option give more precise, more frequent data, or thrust separation? (Claire, 2026-12-09 16:34 MST)
+- Figshare SpaceX ephemerides: more precise (about 0.1-0.3 km) and more frequent (60 s), but no burn records (MEME prediction files), and only Nov 26 - Dec 1 2024, a quiet week.
+- Live SpaceX ephemerides: precise and 60 s; the OCM files list planned burns; current files only.
+- CelesTrak SupGP: somewhat more precise (about 0.25 km fit), but about 8 h cadence, mean elements, no burns; history by request only.
+- Decaying Starlinks from TLEs: thrust-free if truly passive, but same TLE precision and cadence; candidates' histories not downloaded.
+- Why none helps the models: an index feature must exist at the forecast times in training and test; the precise, frequent files do not cover the 2022/2024 storm periods. And without burn records or passive satellites, storm-time thrust stays mixed into the decay.
